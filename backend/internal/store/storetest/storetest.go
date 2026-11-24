@@ -5,6 +5,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -358,6 +359,145 @@ func Run(t *testing.T, fresh func(t *testing.T) store.Store) {
 		}
 		if len(tickets) != 2 || tickets[0].Subject != "Cannot sign in" || tickets[1].Subject != "Printer jams" {
 			t.Fatalf("tickets are %+v, want Cannot sign in then Printer jams", tickets)
+		}
+	})
+
+	t.Run("staff list filters by team, status, priority and assignee, combined", func(t *testing.T) {
+		s := fresh(t)
+		for _, c := range []struct{ category, priority string }{
+			{"hardware", "high"},
+			{"hardware", "low"},
+			{"access", "high"},
+			{"software", "low"},
+		} {
+			if _, err := s.CreateTicket(ctx, 1, ticketIn(t, "A ticket", c.category, c.priority)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.AssignTicket(ctx, 3, 1); err != nil {
+			t.Fatal(err)
+		}
+		subjects := func(filter store.TicketFilter) []string {
+			t.Helper()
+			tickets, err := s.ListAllTickets(ctx, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []string
+			for _, ticket := range tickets {
+				out = append(out, fmt.Sprintf("%s/%s", ticket.Team, ticket.Priority))
+			}
+			return out
+		}
+		if got := subjects(store.TicketFilter{Team: "Field support", Priority: "high"}); len(got) != 1 || got[0] != "Field support/high" {
+			t.Errorf("team and priority gave %v, want only Field support/high", got)
+		}
+		if got := subjects(store.TicketFilter{AssigneeID: 1}); len(got) != 1 || got[0] != "Service desk/high" {
+			t.Errorf("assignee 1 gave %v, want only Service desk/high", got)
+		}
+		if got := subjects(store.TicketFilter{}); len(got) != 4 {
+			t.Errorf("no filter gave %v, want all four", got)
+		}
+	})
+
+	t.Run("staff list is newest first and after returns only newer tickets", func(t *testing.T) {
+		s := fresh(t)
+		for _, subject := range []string{"Printer jams", "Cannot sign in", "Screen flickers"} {
+			if _, err := s.CreateTicket(ctx, 1, ticketIn(t, subject, "hardware", "high")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids := func(filter store.TicketFilter) []int64 {
+			t.Helper()
+			tickets, err := s.ListAllTickets(ctx, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []int64
+			for _, ticket := range tickets {
+				out = append(out, ticket.ID)
+			}
+			return out
+		}
+		if got := ids(store.TicketFilter{}); len(got) != 3 || got[0] != 3 || got[1] != 2 || got[2] != 1 {
+			t.Errorf("the list is %v, want 3, 2, 1", got)
+		}
+		if got := ids(store.TicketFilter{AfterID: 1}); len(got) != 2 || got[0] != 3 || got[1] != 2 {
+			t.Errorf("after 1 the list is %v, want 3, 2", got)
+		}
+	})
+
+	t.Run("an unknown team, status or priority in the staff filter is refused", func(t *testing.T) {
+		s := fresh(t)
+		if _, err := s.ListAllTickets(ctx, store.TicketFilter{Team: "Nobody"}); !errors.Is(err, store.ErrUnknownTeam) {
+			t.Errorf("team Nobody gave %v, want ErrUnknownTeam", err)
+		}
+		if _, err := s.ListAllTickets(ctx, store.TicketFilter{Status: "lost"}); !errors.Is(err, store.ErrUnknownStatus) {
+			t.Errorf("status lost gave %v, want ErrUnknownStatus", err)
+		}
+		if _, err := s.ListAllTickets(ctx, store.TicketFilter{Priority: "urgent"}); !errors.Is(err, store.ErrUnknownPriority) {
+			t.Errorf("priority urgent gave %v, want ErrUnknownPriority", err)
+		}
+	})
+
+	t.Run("the staff read returns any requester's ticket with its events", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 2, ticketIn(t, "Screen flickers", "software", "low"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticket, err := s.GetAnyTicket(ctx, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.RequesterID != 2 {
+			t.Errorf("requester is %d, want 2", ticket.RequesterID)
+		}
+		if len(ticket.Events) != 2 || ticket.Events[0].Status != store.StatusSubmitted || ticket.Events[1].Status != store.StatusTriaged {
+			t.Fatalf("events are %+v, want submitted then triaged", ticket.Events)
+		}
+		if _, err := s.GetAnyTicket(ctx, 999); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a missing ticket gave %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("a ticket carries its assignee's name and resolution note", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AssignTicket(ctx, made.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, made.ID, store.StatusInProgress, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, made.ID, store.StatusResolved, "Replaced the fuser."); err != nil {
+			t.Fatal(err)
+		}
+		ticket, err := s.GetAnyTicket(ctx, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.AssigneeName != "Demo staff" {
+			t.Errorf("assignee name is %q, want %q", ticket.AssigneeName, "Demo staff")
+		}
+		if ticket.ResolutionNote != "Replaced the fuser." {
+			t.Errorf("resolution note is %q, want %q", ticket.ResolutionNote, "Replaced the fuser.")
+		}
+
+		unassigned, err := s.CreateTicket(ctx, 1, ticketIn(t, "Cannot sign in", "software", "low"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticket, err = s.GetAnyTicket(ctx, unassigned.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.AssigneeName != "" || ticket.ResolutionNote != "" {
+			t.Errorf("an unassigned ticket has assignee name %q and resolution note %q, want both empty",
+				ticket.AssigneeName, ticket.ResolutionNote)
 		}
 	})
 
