@@ -1,0 +1,12 @@
+DEFERRED
+OUT OF SCOPE
+- 24 November 2026 | #1 | A staff interface. | Staff actions are API endpoints in this release.
+- 24 November 2026 | #1 | Sign-in, and account creation by admins. | Planned next round, replaces the fixed tokens.
+- 24 November 2026 | #1 | Comments on tickets, attachments, notifications with retries, SLA deadlines and escalation, and the reporting API. | Planned for later rounds.
+- 24 November 2026 | #1 | The states Waiting for requester, Escalated and Reopened, and any move backwards. | Each needs a later feature: comments, SLA, requester actions.
+- 24 November 2026 | #1 | A requester closing or reopening their own ticket. | Waits for requester actions.
+- 24 November 2026 | #1 | Rate limiting. | The API is reachable only over the tailnet in this release.
+- 24 November 2026 | #1 | The presentation video, and hosting beyond runner's dev setup. | The video comes after more progress.
+- 24 November 2026 | #1 | Microservices, real-time chat, intake from Slack, email or Teams, advanced analytics and multi-tenant billing. | Out of scope in the brief.
+DECISIONS
+NOTES
