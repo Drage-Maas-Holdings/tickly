@@ -15,7 +15,7 @@
 </header>
 {{end}}
 
-{{define "badge"}}<span id="badge"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .New}}<a href="/">{{.New}} new</a>{{end}}</span>{{end}}
+{{define "badge"}}<span id="badge"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
 
 {{define "banner"}}<div id="banner"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .Text}}<p class="banner" role="alert">{{.Text}}</p>{{end}}</div>{{end}}
 

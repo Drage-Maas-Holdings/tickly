@@ -36,9 +36,11 @@ type listData struct {
 	PollURL    string
 }
 
-// badge is the "N new" link beside the heading. The poll sends a copy out of band.
+// badge is the "N new" link beside the heading, which opens the current view with no
+// filters. The poll sends a copy out of band.
 type badge struct {
 	New int
+	URL string
 	OOB bool
 }
 
@@ -195,6 +197,7 @@ func fillView(data *listData, since int64, tickets []Ticket) {
 	data.ListURL = viewURL("", data.Filter, since)
 	data.BoardURL = viewURL("board", data.Filter, since)
 	data.PollURL = rowsURL(view, data.Filter, since)
+	data.Badge.URL = viewURL(view, Filter{}, 0)
 	if data.Board {
 		data.Columns = boardColumns(tickets)
 	} else {
