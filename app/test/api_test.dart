@@ -5,40 +5,134 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tickly/api.dart';
 
-ApiClient clientFor(MockClientHandler handler) =>
-    ApiClient(Uri.parse('https://api.test:8100'), client: MockClient(handler));
+ApiClient clientFor(MockClientHandler handler, {String token = 'req-token'}) =>
+    ApiClient(
+      Uri.parse('https://api.test:8100'),
+      token: token,
+      client: MockClient(handler),
+    );
 
 void main() {
-  test('listItems reads the items from GET /v1/items', () async {
+  test('every request carries the bearer token', () async {
+    final sent = <String?>[];
     final api = clientFor((request) async {
-      expect(request.method, 'GET');
-      expect(request.url.toString(), 'https://api.test:8100/v1/items');
-      return http.Response(
-        jsonEncode([
-          {'id': 1, 'name': 'milk', 'created_at': '2026-11-23T10:00:00Z'},
-        ]),
-        200,
-      );
+      sent.add(request.headers['authorization']);
+      throw http.ClientException('this test checks what was sent');
     });
-    final items = await api.listItems();
-    expect(items.single.name, 'milk');
-    expect(items.single.createdAt, DateTime.utc(2026, 11, 23, 10));
+
+    // The fake never answers, so each call ends as a status 0 error. This test
+    // is about the request, not the answer.
+    Future<void> send(Future<Object?> call) async {
+      await expectLater(
+        call,
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 0)),
+      );
+    }
+
+    await send(api.listTickets());
+    await send(api.getTicket(1));
+    await send(
+      api.submitTicket(
+        subject: 'Printer jams',
+        description: 'Paper jams on every page',
+        category: 'hardware',
+        priority: 'high',
+      ),
+    );
+
+    expect(sent, ['Bearer req-token', 'Bearer req-token', 'Bearer req-token']);
   });
 
-  test('createItem posts the name as JSON', () async {
+  test('submitTicket posts the ticket as JSON', () async {
     final api = clientFor((request) async {
       expect(request.method, 'POST');
-      expect(jsonDecode(request.body), {'name': 'eggs'});
+      expect(request.url.toString(), 'https://api.test:8100/v1/tickets');
+      expect(jsonDecode(request.body), {
+        'subject': 'Printer jams',
+        'description': 'Paper jams on every page',
+        'category': 'hardware',
+        'priority': 'high',
+      });
       return http.Response(
         jsonEncode({
-          'id': 2,
-          'name': 'eggs',
-          'created_at': '2026-11-23T10:00:00Z',
+          'id': 1,
+          'reference': 'TKT-0001',
+          'subject': 'Printer jams',
+          'description': 'Paper jams on every page',
+          'category': 'hardware',
+          'priority': 'high',
+          'status': 'triaged',
+          'team': 'Field support',
+          'created_at': '2026-11-24T09:00:00Z',
+          'events': [
+            {'status': 'submitted', 'at': '2026-11-24T09:00:00Z'},
+            {'status': 'triaged', 'at': '2026-11-24T09:00:00Z'},
+          ],
         }),
         201,
       );
     });
-    expect((await api.createItem('eggs')).id, 2);
+
+    final ticket = await api.submitTicket(
+      subject: 'Printer jams',
+      description: 'Paper jams on every page',
+      category: 'hardware',
+      priority: 'high',
+    );
+
+    expect(ticket.reference, 'TKT-0001');
+  });
+
+  test('listTickets and getTicket read tickets', () async {
+    final api = clientFor((request) async {
+      if (request.url.path == '/v1/tickets') {
+        expect(request.method, 'GET');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 1,
+              'reference': 'TKT-0001',
+              'subject': 'Printer jams',
+              'status': 'triaged',
+            },
+          ]),
+          200,
+        );
+      }
+      expect(request.method, 'GET');
+      expect(request.url.toString(), 'https://api.test:8100/v1/tickets/1');
+      return http.Response(
+        jsonEncode({
+          'id': 1,
+          'reference': 'TKT-0001',
+          'subject': 'Printer jams',
+          'description': 'Paper jams on every page',
+          'category': 'hardware',
+          'priority': 'high',
+          'status': 'triaged',
+          'team': 'Field support',
+          'created_at': '2026-11-24T09:00:00Z',
+          'events': [
+            {'status': 'submitted', 'at': '2026-11-24T09:00:00Z'},
+            {'status': 'triaged', 'at': '2026-11-24T09:00:00Z'},
+          ],
+        }),
+        200,
+      );
+    });
+
+    final summaries = await api.listTickets();
+    expect(summaries.single.reference, 'TKT-0001');
+    expect(summaries.single.subject, 'Printer jams');
+    expect(summaries.single.status, 'triaged');
+
+    final ticket = await api.getTicket(1);
+    expect(ticket.reference, 'TKT-0001');
+    expect(ticket.subject, 'Printer jams');
+    expect(ticket.status, 'triaged');
+    expect(ticket.team, 'Field support');
+    expect(ticket.events.first.status, 'submitted');
+    expect(ticket.events.first.at, DateTime.utc(2026, 11, 24, 9));
   });
 
   test('a problem details answer becomes an ApiException with its title and detail', () async {
@@ -48,21 +142,26 @@ void main() {
           'type': 'about:blank',
           'title': 'Unprocessable Content',
           'status': 422,
-          'detail': 'the name must be 1 to 200 characters',
+          'detail': 'the subject must be 1 to 200 characters',
         }),
         422,
         headers: {'content-type': 'application/problem+json'},
       ),
     );
     await expectLater(
-      api.createItem(' '),
+      api.submitTicket(
+        subject: ' ',
+        description: '',
+        category: 'hardware',
+        priority: 'high',
+      ),
       throwsA(
         isA<ApiException>()
             .having((e) => e.status, 'status', 422)
             .having(
               (e) => e.detail,
               'detail',
-              'the name must be 1 to 200 characters',
+              'the subject must be 1 to 200 characters',
             ),
       ),
     );
@@ -73,7 +172,7 @@ void main() {
       (request) async => throw http.ClientException('connection refused'),
     );
     await expectLater(
-      api.listItems(),
+      api.listTickets(),
       throwsA(isA<ApiException>().having((e) => e.status, 'status', 0)),
     );
   });

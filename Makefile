@@ -17,7 +17,7 @@ test-backend:
 	cd backend && go test -race ./...
 
 test-app:
-	cd app && flutter pub get && flutter test
+	cd app && flutter pub get && TZ=UTC flutter test
 
 lint:
 	@unformatted=$$(cd backend && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
@@ -54,13 +54,14 @@ deploy:
 dev:
 	dev-https $(DEV_PORT) -- kubectl -n $(NAMESPACE) port-forward service/api $(DEV_PORT):80
 
-# Run the app on the connected phone with hot reload. The phone needs Tailscale on.
+# Run the app on the connected phone with hot reload. The phone needs Tailscale on. The
+# requester token comes from .env, because the API refuses requests without it.
 run:
-	cd app && flutter run --dart-define=API_BASE_URL=$(API_URL)
+	cd app && flutter run --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 # A debug APK pointed at the dev API, in app/build/app/outputs/flutter-apk/.
 apk:
-	cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL)
+	cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 check-stack:
 	python3 -I $(HOME)/.claude/skills/mobile-stack/scripts/check_project.py .
