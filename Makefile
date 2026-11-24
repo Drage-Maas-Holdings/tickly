@@ -9,9 +9,9 @@ NAMESPACE := tickly
 IMAGE := localhost:5000/tickly-api:dev
 API_URL := https://runner.tail9f6fa3.ts.net:$(DEV_PORT)
 
-.PHONY: test test-backend test-app lint vuln features image deploy dev run apk check-stack
+.PHONY: test test-backend test-app test-web lint vuln features image deploy dev run apk check-stack test-e2e
 
-test: test-backend test-app
+test: test-backend test-app test-web
 
 test-backend:
 	cd backend && go test -race ./...
@@ -19,13 +19,23 @@ test-backend:
 test-app:
 	cd app && flutter pub get && TZ=UTC flutter test
 
+test-web:
+	cd web && go test -race ./...
+
+# The staff web screen's Playwright scenarios, against a real API on a temporary database.
+test-e2e:
+	cd web/e2e && uv sync && uv run pytest -q
+
 lint:
 	@unformatted=$$(cd backend && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
+	@unformatted=$$(cd web && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt (web): $$unformatted"; exit 1; fi
 	cd backend && go vet ./...
+	cd web && go vet ./...
 	cd app && flutter pub get && dart format --output=none --set-exit-if-changed lib test && flutter analyze
 
 vuln:
 	cd backend && govulncheck ./...
+	cd web && govulncheck ./...
 
 # After changing a .feature file: regenerate its test and add any new step files in test/step/.
 features:

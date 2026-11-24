@@ -1,0 +1,37 @@
+Feature: The staff web screen
+
+  Scenario: The list shows every ticket
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    When I open the screen
+    Then I see TKT-0002 above TKT-0001 with their subjects, statuses, teams and priorities
+
+  Scenario: Filters narrow the list
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    When I open the screen
+    And I pick team Field support and priority High
+    Then I see "Printer jams" and not "Cannot sign in"
+
+  Scenario: My tickets
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    And "Cannot sign in" is assigned to Demo staff
+    When I open the screen
+    And I turn on My tickets
+    Then I see only "Cannot sign in"
+
+  Scenario: A reload keeps the filters
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    And I picked team Field support
+    When I reload
+    Then the filter still shows Field support and only "Printer jams" shows
+
+  Scenario: A row opens its ticket
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    When I open the screen
+    And I click "Printer jams"
+    Then I see its description and its Submitted and Triaged events
+
+  Scenario: Search opens a ticket
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    When I open the screen
+    And I search for "TKT-0001"
+    Then I see the "Printer jams" ticket page

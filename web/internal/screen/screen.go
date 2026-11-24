@@ -1,0 +1,62 @@
+// Package screen renders the staff web screen and asks the API for its data through the API
+// interface. The handlers, templates and static files live here; the HTTP adapter is in
+// internal/apiclient and the tests use an in-memory fake.
+package screen
+
+import (
+	"context"
+	"time"
+)
+
+// Ticket is one ticket as the screen shows it. The API builds the reference from the id.
+type Ticket struct {
+	ID             int64
+	Reference      string
+	Subject        string
+	Description    string
+	Category       string
+	Priority       string
+	Status         string
+	Team           string
+	AssigneeName   string
+	ResolutionNote string
+	CreatedAt      time.Time
+	Events         []Event
+}
+
+// Event is one entry in a ticket's timeline.
+type Event struct {
+	Status string
+	At     time.Time
+}
+
+// Filter narrows the list. An empty field leaves that filter out, and Mine keeps only the
+// ticket the staff token's user is assigned.
+type Filter struct {
+	Team     string
+	Status   string
+	Priority string
+	Mine     bool
+}
+
+// Problem is the API's RFC 9457 problem details answer.
+type Problem struct {
+	Status int
+	Title  string
+	Detail string
+}
+
+// Error returns the API's detail, or its title when it gave no detail.
+func (p Problem) Error() string {
+	if p.Detail != "" {
+		return p.Detail
+	}
+	return p.Title
+}
+
+// API is the port the screen needs from the API. ListTickets returns the newest first, and
+// GetTicket returns a Problem with status 404 for a ticket that does not exist.
+type API interface {
+	ListTickets(ctx context.Context, filter Filter) ([]Ticket, error)
+	GetTicket(ctx context.Context, id int64) (Ticket, error)
+}

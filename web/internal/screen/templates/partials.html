@@ -1,0 +1,16 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous"></script>
+{{end}}
+
+{{define "header"}}
+<header class="bar">
+  <a class="brand" href="/">Tickly</a>
+  <form class="search" method="get" action="/search" role="search">
+    <input type="search" name="ref" placeholder="TKT-0001" aria-label="Find a ticket">
+    <button type="submit">Find</button>
+  </form>
+</header>
+{{end}}
