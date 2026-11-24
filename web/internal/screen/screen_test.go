@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,16 @@ func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRe
 	t.Helper()
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+	return recorder
+}
+
+// post sends a form the way the ticket page's move form does.
+func post(t *testing.T, handler http.Handler, target string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
 	return recorder
 }
 
@@ -166,5 +177,143 @@ func TestPagesNeverContainTheStaffToken(t *testing.T) {
 	}
 	if !authorised.Load() {
 		t.Error("the API never received the staff token")
+	}
+}
+
+// TestTicketPageOffersOnlyTheNextMove pins one move button to each status, with a note field
+// only for resolving, and none for a submitted or closed ticket.
+func TestTicketPageOffersOnlyTheNextMove(t *testing.T) {
+	cases := []struct {
+		status string
+		label  string
+		to     string
+		note   bool
+	}{
+		{"submitted", "", "", false},
+		{"triaged", "Assign to me", "assigned", false},
+		{"assigned", "Start work", "in_progress", false},
+		{"in_progress", "Resolve", "resolved", true},
+		{"resolved", "Close", "closed", false},
+		{"closed", "", "", false},
+	}
+	labels := []string{"Assign to me", "Start work", "Resolve", "Close"}
+	for _, c := range cases {
+		t.Run(c.status, func(t *testing.T) {
+			api := &fakeAPI{tickets: []screen.Ticket{{
+				ID:        1,
+				Reference: "TKT-0001",
+				Subject:   "Printer jams",
+				Status:    c.status,
+			}}}
+			recorder := get(t, newScreen(t, api), "/tickets/1")
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status is %d, want 200", recorder.Code)
+			}
+			body := recorder.Body.String()
+
+			if c.label == "" {
+				if strings.Contains(body, "/moves") {
+					t.Errorf("a %s ticket offers a move:\n%s", c.status, body)
+				}
+			} else {
+				if got := strings.Count(body, `hx-post="/tickets/1/moves"`); got != 1 {
+					t.Errorf("a %s ticket has %d move forms, want 1:\n%s", c.status, got, body)
+				}
+				if !strings.Contains(body, ">"+c.label+"<") {
+					t.Errorf("a %s ticket does not offer %q:\n%s", c.status, c.label, body)
+				}
+				if !strings.Contains(body, `name="to" value="`+c.to+`"`) {
+					t.Errorf("a %s ticket does not move to %q:\n%s", c.status, c.to, body)
+				}
+			}
+			for _, label := range labels {
+				if label != c.label && strings.Contains(body, ">"+label+"<") {
+					t.Errorf("a %s ticket offers %q as well as %q:\n%s", c.status, label, c.label, body)
+				}
+			}
+			if got := strings.Contains(body, `name="note"`); got != c.note {
+				t.Errorf("a %s ticket has a note field: %t, want %t:\n%s", c.status, got, c.note, body)
+			}
+		})
+	}
+}
+
+// TestRefusedMoveShowsTheReasonAndCurrentState pins a refused move to the API's reason above
+// the ticket as the API now has it.
+func TestRefusedMoveShowsTheReasonAndCurrentState(t *testing.T) {
+	api := &fakeAPI{
+		tickets: []screen.Ticket{{
+			ID:        1,
+			Reference: "TKT-0001",
+			Subject:   "Printer jams",
+			Status:    "in_progress",
+		}},
+		moveErr: screen.Problem{Status: http.StatusConflict, Title: "Conflict", Detail: "the move is not allowed"},
+	}
+	recorder := post(t, newScreen(t, api), "/tickets/1/moves", url.Values{"to": {"in_progress"}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200", recorder.Code)
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, "Conflict: the move is not allowed") {
+		t.Errorf("the answer does not show the API's reason:\n%s", body)
+	}
+	if !strings.Contains(body, `<dd class="status">In progress</dd>`) {
+		t.Errorf("the answer does not show the ticket's current status:\n%s", body)
+	}
+	if !strings.Contains(body, ">Resolve<") {
+		t.Errorf("the answer does not offer the ticket's next move:\n%s", body)
+	}
+}
+
+// TestEmptyNoteShowsTheReason pins an empty resolution note to the API's reason, with the
+// ticket left where it was.
+func TestEmptyNoteShowsTheReason(t *testing.T) {
+	api := &fakeAPI{
+		tickets: []screen.Ticket{{
+			ID:        1,
+			Reference: "TKT-0001",
+			Subject:   "Printer jams",
+			Status:    "in_progress",
+		}},
+		moveErr: screen.Problem{
+			Status: http.StatusUnprocessableEntity,
+			Title:  "Unprocessable Content",
+			Detail: "a resolution note is required",
+		},
+	}
+	recorder := post(t, newScreen(t, api), "/tickets/1/moves", url.Values{"to": {"resolved"}, "note": {""}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200", recorder.Code)
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, "Unprocessable Content: a resolution note is required") {
+		t.Errorf("the answer does not show the API's reason:\n%s", body)
+	}
+	if !strings.Contains(body, `<dd class="status">In progress</dd>`) {
+		t.Errorf("the answer does not show the ticket's current status:\n%s", body)
+	}
+}
+
+// TestCrossSitePostIsRefused pins the screen to Go's cross-origin protection, so another
+// site's page cannot move a ticket from a staff member's browser.
+func TestCrossSitePostIsRefused(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{{
+		ID:        1,
+		Reference: "TKT-0001",
+		Subject:   "Printer jams",
+		Status:    "triaged",
+	}}}
+	request := httptest.NewRequest(http.MethodPost, "/tickets/1/moves", strings.NewReader("to=assigned"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Sec-Fetch-Site", "cross-site")
+	recorder := httptest.NewRecorder()
+	newScreen(t, api).ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusForbidden {
+		t.Errorf("status is %d, want 403", recorder.Code)
+	}
+	if len(api.calls) != 0 {
+		t.Errorf("the API was called %v, want no call", api.calls)
 	}
 }

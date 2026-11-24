@@ -38,13 +38,17 @@ type column struct {
 	Tickets []Ticket
 }
 
-// ticketData is what the ticket page's template shows.
+// ticketData is what the ticket page's template shows: the ticket, the next move it offers,
+// and the API's reason when it refused the last one.
 type ticketData struct {
 	Ticket Ticket
+	Move   *nextMove
+	Reason string
 }
 
 // New returns the staff screen's handler. The API it calls is the screen's only source of
-// data, and the browser never sees the staff token.
+// data, and the browser never sees the staff token. Cross-site posts are refused, because
+// another site's page must not move a ticket from a staff member's browser.
 func New(api API, log *slog.Logger) http.Handler {
 	s := &server{api: api, log: log}
 	mux := http.NewServeMux()
@@ -54,8 +58,9 @@ func New(api API, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /{$}", s.list)
 	mux.HandleFunc("GET /search", s.search)
 	mux.HandleFunc("GET /tickets/{id}", s.ticket)
+	mux.HandleFunc("POST /tickets/{id}/moves", s.move)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFiles))))
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 // list shows every ticket the filters match, newest first.
@@ -151,7 +156,56 @@ func (s *server) ticket(w http.ResponseWriter, r *http.Request) {
 		s.apiFailed(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "ticket", ticketData{Ticket: ticket})
+	s.render(w, http.StatusOK, "ticketPage", newTicketData(ticket, ""))
+}
+
+// move makes the ticket page's move and answers with the ticket as it stands, or with the
+// API's reason when it refuses the move. It answers 200 either way, so htmx swaps the ticket
+// section in place.
+func (s *server) move(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "No ticket "+r.PathValue("id"), http.StatusNotFound)
+		return
+	}
+	to := r.PostFormValue("to")
+	var ticket Ticket
+	if to == "assigned" {
+		ticket, err = s.api.AssignToMe(r.Context(), id)
+	} else {
+		ticket, err = s.api.Move(r.Context(), id, to, r.PostFormValue("note"))
+	}
+	reason := ""
+	if err != nil {
+		var problem Problem
+		if !errors.As(err, &problem) {
+			s.apiFailed(w, err)
+			return
+		}
+		reason = problemReason(problem)
+		// Read the ticket again, so the page shows its current state beside the reason.
+		ticket, err = s.api.GetTicket(r.Context(), id)
+		if err != nil {
+			s.apiFailed(w, err)
+			return
+		}
+	}
+	data := newTicketData(ticket, reason)
+	if r.Header.Get("HX-Request") == "true" {
+		s.render(w, http.StatusOK, "ticket", data)
+		return
+	}
+	s.render(w, http.StatusOK, "ticketPage", data)
+}
+
+// newTicketData builds the ticket section's data with the next move the ticket's status
+// allows, and the reason to show above it when the API refused the last move.
+func newTicketData(ticket Ticket, reason string) ticketData {
+	data := ticketData{Ticket: ticket, Reason: reason}
+	if move, ok := nextMoveFor(ticket.Status); ok {
+		data.Move = &move
+	}
+	return data
 }
 
 // search opens the ticket page for a reference such as TKT-0001, in any case, or for a bare

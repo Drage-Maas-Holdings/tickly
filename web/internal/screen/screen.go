@@ -55,8 +55,12 @@ func (p Problem) Error() string {
 }
 
 // API is the port the screen needs from the API. ListTickets returns the newest first, and
-// GetTicket returns a Problem with status 404 for a ticket that does not exist.
+// GetTicket returns a Problem with status 404 for a ticket that does not exist. AssignToMe
+// assigns a triaged ticket to the staff token's user, and Move moves a ticket one step
+// forward; both return the ticket with its events, or a Problem when the API refuses.
 type API interface {
 	ListTickets(ctx context.Context, filter Filter) ([]Ticket, error)
 	GetTicket(ctx context.Context, id int64) (Ticket, error)
+	AssignToMe(ctx context.Context, id int64) (Ticket, error)
+	Move(ctx context.Context, id int64, to, note string) (Ticket, error)
 }

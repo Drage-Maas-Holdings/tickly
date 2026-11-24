@@ -65,6 +65,14 @@ class Servers:
         self.requester_token = requester_token
         self.staff_token = staff_token
 
+    def get(self, path, token):
+        request = urllib.request.Request(
+            self.api_url + path,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        with urllib.request.urlopen(request) as response:
+            return json.load(response)
+
     def post(self, path, token, body):
         request = urllib.request.Request(
             self.api_url + path,
@@ -160,6 +168,23 @@ def open_screen(page, servers):
     page.goto(servers.web_url)
 
 
+def open_ticket_page(page, servers, ticket_id):
+    page.goto(f"{servers.web_url}/tickets/{ticket_id}")
+    page.wait_for_load_state()
+
+
+def wait_for_settle(page):
+    """htmx binds swapped content only after its settle window, so wait before acting on it."""
+    expect(page.locator("#ticket")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
+
+
+def press(page, label):
+    """Press a move button and wait for its answer to land before the next step acts."""
+    with page.expect_response(lambda response: response.url.endswith("/moves")) as answer:
+        page.get_by_role("button", name=label).click()
+    answer.value.finished()
+
+
 def pick_filters(page, team):
     page.select_option("select[name=team]", team)
     expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
@@ -186,6 +211,53 @@ def two_tickets(servers, scenario, first, first_category, first_priority, second
 )
 def one_ticket(servers, scenario, subject, category, priority, description):
     scenario[subject] = servers.create_ticket(subject, category.lower(), priority.lower(), description)
+    scenario["ticket"] = scenario[subject]
+
+
+@given("its ticket page is open")
+def its_ticket_page_open(page, servers, scenario):
+    open_ticket_page(page, servers, scenario["ticket"])
+
+
+@when("I open its ticket page")
+def opened_its_ticket_page(page, servers, scenario):
+    open_ticket_page(page, servers, scenario["ticket"])
+
+
+@when(parsers.parse('I type "{note}" and press Resolve'))
+def typed_note_and_pressed_resolve(page, note):
+    page.fill("#ticket textarea[name=note]", note)
+    press(page, "Resolve")
+
+
+@when(parsers.parse("I press {label}"))
+def pressed_move(page, label):
+    press(page, label)
+
+
+@when("the ticket is assigned through the API")
+def assigned_through_the_api(servers, scenario):
+    servers.assign_to_me(scenario["ticket"])
+
+
+@then(parsers.parse("the ticket page shows {status}"))
+def ticket_page_shows_status(page, status):
+    expect(page.locator("#ticket .status")).to_have_text(status)
+    wait_for_settle(page)
+
+
+@then(parsers.parse("the requester's timeline lists Assigned, In progress, Resolved and Closed"))
+def requester_timeline(servers, scenario):
+    ticket = servers.get(f"/v1/tickets/{scenario['ticket']}", servers.requester_token)
+    statuses = [event["status"] for event in ticket["events"]]
+    assert statuses[-4:] == ["assigned", "in_progress", "resolved", "closed"], statuses
+
+
+@then("I see the API's reason and the status Assigned")
+def reason_and_status(page):
+    expect(page.locator("#ticket .reason")).to_have_text("Conflict: the move is not allowed")
+    expect(page.locator("#ticket .status")).to_have_text("Assigned")
+    wait_for_settle(page)
 
 
 @given(parsers.parse('"{subject}" is assigned to Demo staff'))

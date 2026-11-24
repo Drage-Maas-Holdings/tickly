@@ -3,6 +3,7 @@
 package apiclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -77,14 +78,65 @@ func (c *Client) GetTicket(ctx context.Context, id int64) (screen.Ticket, error)
 	return body.toTicket(), nil
 }
 
+// AssignToMe assigns a ticket to the staff token's user.
+func (c *Client) AssignToMe(ctx context.Context, id int64) (screen.Ticket, error) {
+	var body ticketJSON
+	if err := c.post(ctx, "/v1/staff/tickets/"+strconv.FormatInt(id, 10)+"/assign", struct{}{}, &body); err != nil {
+		return screen.Ticket{}, err
+	}
+	return body.toTicket(), nil
+}
+
+// Move moves a ticket one step forward, with a resolution note when it resolves.
+func (c *Client) Move(ctx context.Context, id int64, to, note string) (screen.Ticket, error) {
+	var body ticketJSON
+	path := "/v1/staff/tickets/" + strconv.FormatInt(id, 10) + "/transitions"
+	if err := c.post(ctx, path, map[string]string{"to": to, "note": note}, &body); err != nil {
+		return screen.Ticket{}, err
+	}
+	return body.toTicket(), nil
+}
+
 // get reads one JSON answer, and turns a problem details answer into a screen.Problem.
 func (c *Client) get(ctx context.Context, path string, into any) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	request, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
 	}
+	return c.do(request, into)
+}
+
+// post sends one JSON body and reads the JSON answer, or the problem details refusal.
+func (c *Client) post(ctx context.Context, path string, payload, into any) error {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("build the API's request: %w", err)
+	}
+	request, err := c.request(ctx, http.MethodPost, path, encoded)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	return c.do(request, into)
+}
+
+// request builds one call to the API with the staff token and the JSON accept header.
+func (c *Client) request(ctx context.Context, method, path string, body []byte) (*http.Request, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	if err != nil {
+		return nil, err
+	}
 	request.Header.Set("Authorization", "Bearer "+c.token)
 	request.Header.Set("Accept", "application/json")
+	return request, nil
+}
+
+// do sends a request and reads its JSON answer, or its problem details refusal.
+func (c *Client) do(request *http.Request, into any) error {
 	response, err := c.http.Do(request)
 	if err != nil {
 		return fmt.Errorf("call the API: %w", err)

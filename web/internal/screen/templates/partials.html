@@ -37,6 +37,41 @@
 </table>
 {{end}}
 
+{{define "ticket"}}
+<section id="ticket">
+  {{if .Reason}}<p class="reason" role="alert">{{.Reason}}</p>{{end}}
+  <dl class="facts">
+    <dt>Status</dt><dd class="status">{{statusName .Ticket.Status}}</dd>
+    <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
+    <dt>Priority</dt><dd>{{priorityName .Ticket.Priority}}</dd>
+    <dt>Assignee</dt><dd>{{if .Ticket.AssigneeName}}{{.Ticket.AssigneeName}}{{else}}Unassigned{{end}}</dd>
+    <dt>Submitted</dt><dd>{{.Ticket.CreatedAt.Format "2 Jan 2006 15:04"}}</dd>
+  </dl>
+  {{with .Move}}
+  <form class="move" method="post" action="/tickets/{{$.Ticket.ID}}/moves"
+        hx-post="/tickets/{{$.Ticket.ID}}/moves" hx-target="#ticket" hx-swap="outerHTML">
+    <input type="hidden" name="to" value="{{.To}}">
+    {{if .Note}}<label>Resolution note
+      <textarea name="note"></textarea>
+    </label>{{end}}
+    <button type="submit">{{.Label}}</button>
+  </form>
+  {{end}}
+  <h2>Description</h2>
+  <p class="description">{{.Ticket.Description}}</p>
+  {{if .Ticket.ResolutionNote}}
+  <h2>Resolution</h2>
+  <p class="resolution">{{.Ticket.ResolutionNote}}</p>
+  {{end}}
+  <h2>Timeline</h2>
+  <ol id="timeline" class="timeline">
+    {{range .Ticket.Events}}
+    <li><span class="when">{{.At.Format "2 Jan 2006 15:04"}}</span> {{statusName .Status}}</li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
+
 {{define "board"}}
 <div class="board">
   {{range .Columns}}

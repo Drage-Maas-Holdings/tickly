@@ -44,3 +44,23 @@ Feature: The staff web screen
     Then the board and the filter are still there
     When I click "Printer jams"
     Then its ticket page opens
+
+  Scenario: Working a ticket to Closed
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    When I open its ticket page
+    And I press Assign to me
+    Then the ticket page shows Assigned
+    When I press Start work
+    Then the ticket page shows In progress
+    When I type "Replaced the fuser." and press Resolve
+    Then the ticket page shows Resolved
+    When I press Close
+    Then the ticket page shows Closed
+    And the requester's timeline lists Assigned, In progress, Resolved and Closed
+
+  Scenario: A stale page shows the API's reason
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    And its ticket page is open
+    When the ticket is assigned through the API
+    And I press Assign to me
+    Then I see the API's reason and the status Assigned

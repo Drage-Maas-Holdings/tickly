@@ -1,4 +1,4 @@
-{{define "ticket"}}<!doctype html>
+{{define "ticketPage"}}<!doctype html>
 <html lang="en">
 <head>
 <title>{{.Ticket.Reference}} {{.Ticket.Subject}} · Tickly</title>
@@ -9,25 +9,7 @@
 <main>
   <p class="back"><a href="/">All tickets</a></p>
   <h1><span class="reference">{{.Ticket.Reference}}</span> {{.Ticket.Subject}}</h1>
-  <dl class="facts">
-    <dt>Status</dt><dd>{{statusName .Ticket.Status}}</dd>
-    <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
-    <dt>Priority</dt><dd>{{priorityName .Ticket.Priority}}</dd>
-    <dt>Assignee</dt><dd>{{if .Ticket.AssigneeName}}{{.Ticket.AssigneeName}}{{else}}Unassigned{{end}}</dd>
-    <dt>Submitted</dt><dd>{{.Ticket.CreatedAt.Format "2 Jan 2006 15:04"}}</dd>
-  </dl>
-  <h2>Description</h2>
-  <p class="description">{{.Ticket.Description}}</p>
-  {{if .Ticket.ResolutionNote}}
-  <h2>Resolution</h2>
-  <p class="resolution">{{.Ticket.ResolutionNote}}</p>
-  {{end}}
-  <h2>Timeline</h2>
-  <ol id="timeline" class="timeline">
-    {{range .Ticket.Events}}
-    <li><span class="when">{{.At.Format "2 Jan 2006 15:04"}}</span> {{statusName .Status}}</li>
-    {{end}}
-  </ol>
+  {{template "ticket" .}}
 </main>
 </body>
 </html>{{end}}
