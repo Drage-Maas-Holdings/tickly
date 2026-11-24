@@ -26,7 +26,7 @@ Migrations seed the categories, teams, priorities and staff users:
 | Software | Applications |
 | Other | Service desk |
 
-The priorities are Low, Medium and High. The API stores a priority and returns it, and nothing else uses it yet. The memory adapter and the app each hold a copy of these lists. The store contract test on routing keeps the memory copy in step with the migration.
+The priorities are Low, Medium and High. The API stores a priority and returns it, and nothing else uses it yet. The memory adapter holds a copy of all four seed lists, and the app holds the category and priority names. The routing contract test keeps the categories and teams in step with the migration; nothing checks the priorities or the staff user against it.
 
 Requester ids are plain integers until sign-in adds a users table. A requester sees only their own tickets. Another requester's ticket answers 404, the same as a missing one.
 
@@ -45,6 +45,8 @@ Creating a ticket routes it by category and writes it as `triaged`, with a `subm
 | `GET /v1/tickets/{id}` | requester | One ticket with its events, oldest first |
 | `POST /v1/staff/tickets/{id}/assign` | staff | `{"staff_id": 1}`, triaged to assigned |
 | `POST /v1/staff/tickets/{id}/transitions` | staff | `{"to": "...", "note": "..."}`, one step forward |
+
+The ticket JSON returns the id, reference, subject, description, category, priority, status, team, creation time and events. It leaves out the assignee and the resolution note, so the app shows neither.
 
 Errors are problem details: 404 not found, 409 a move the state machine refuses, 422 invalid input, an unknown category, priority, status or staff user, or a missing resolution note.
 

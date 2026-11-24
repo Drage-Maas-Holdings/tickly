@@ -62,7 +62,7 @@ curl -sS -X POST "$API/v1/staff/tickets/1/transitions" \
 ## Structure
 
 - `app/` is the Flutter requester app.
-- `backend/` is the Go API and background worker, a modular monolith deployed on Kubernetes.
+- `backend/` is the Go API, a modular monolith deployed on Kubernetes.
 - `resources/` holds the original project brief.
 
 ## Licence
