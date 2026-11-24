@@ -202,6 +202,180 @@ func TestATicketShowsItsTeamAndTimeline(t *testing.T) {
 	}
 }
 
+func TestStaffMoveATicketToClosed(t *testing.T) {
+	h := newServer()
+	rec := callAs(t, h, tokenA, "POST", "/v1/tickets", ticketBody("Printer jams", "hardware", "high"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("submit: status %d, body %s", rec.Code, rec.Body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	staff := fmt.Sprintf("/v1/staff/tickets/%d", created.ID)
+	for _, c := range []struct{ name, path, body string }{
+		{"assign", staff + "/assign", `{"staff_id":1}`},
+		{"in progress", staff + "/transitions", `{"to":"in_progress"}`},
+		{"resolved", staff + "/transitions", `{"to":"resolved","note":"Replaced the toner"}`},
+		{"closed", staff + "/transitions", `{"to":"closed"}`},
+	} {
+		rec := callAs(t, h, tokenS, "POST", c.path, c.body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, body %s", c.name, rec.Code, rec.Body)
+		}
+	}
+
+	rec = callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", created.ID), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status string `json:"status"`
+		Events []struct {
+			Status string `json:"status"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "closed" {
+		t.Errorf("status is %q, want closed", got.Status)
+	}
+	want := []string{"submitted", "triaged", "assigned", "in_progress", "resolved", "closed"}
+	if len(got.Events) != len(want) {
+		t.Fatalf("events are %+v, want %v", got.Events, want)
+	}
+	for i, status := range want {
+		if got.Events[i].Status != status {
+			t.Errorf("event %d is %q, want %q", i, got.Events[i].Status, status)
+		}
+	}
+}
+
+func TestRefusedMovesChangeNothing(t *testing.T) {
+	h := newServer()
+	create := func() int64 {
+		rec := callAs(t, h, tokenA, "POST", "/v1/tickets", ticketBody("Printer jams", "hardware", "high"))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("submit: status %d, body %s", rec.Code, rec.Body)
+		}
+		var created struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	state := func(id int64) (string, int) {
+		rec := callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", id), "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("get: status %d, body %s", rec.Code, rec.Body)
+		}
+		var got struct {
+			Status string            `json:"status"`
+			Events []json.RawMessage `json:"events"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Status, len(got.Events)
+	}
+	mustBeProblem := func(rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+			t.Fatalf("content type %q", got)
+		}
+	}
+
+	triaged := create()
+	rec := callAs(t, h, tokenS, "POST", fmt.Sprintf("/v1/staff/tickets/%d/transitions", triaged), `{"to":"closed"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("triaged to closed: status %d, body %s", rec.Code, rec.Body)
+	}
+	mustBeProblem(rec)
+	if status, events := state(triaged); status != "triaged" || events != 2 {
+		t.Errorf("after a refused move the ticket is %q with %d events, want triaged with 2", status, events)
+	}
+
+	progress := create()
+	staff := fmt.Sprintf("/v1/staff/tickets/%d", progress)
+	if rec := callAs(t, h, tokenS, "POST", staff+"/assign", `{"staff_id":1}`); rec.Code != http.StatusOK {
+		t.Fatalf("assign: status %d, body %s", rec.Code, rec.Body)
+	}
+	if rec := callAs(t, h, tokenS, "POST", staff+"/transitions", `{"to":"in_progress"}`); rec.Code != http.StatusOK {
+		t.Fatalf("in progress: status %d, body %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		name, body string
+	}{
+		{"no note", `{"to":"resolved"}`},
+		{"an unknown status", `{"to":"escalated"}`},
+	} {
+		rec := callAs(t, h, tokenS, "POST", staff+"/transitions", c.body)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: status %d, body %s", c.name, rec.Code, rec.Body)
+		}
+		mustBeProblem(rec)
+		if status, events := state(progress); status != "in_progress" || events != 4 {
+			t.Errorf("%s: the ticket is %q with %d events, want in_progress with 4", c.name, status, events)
+		}
+	}
+}
+
+func TestStaffRoutesNeedTheStaffToken(t *testing.T) {
+	h := newServer()
+	rec := callAs(t, h, tokenA, "POST", "/v1/tickets", ticketBody("Printer jams", "hardware", "high"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("submit: status %d, body %s", rec.Code, rec.Body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	staff := fmt.Sprintf("/v1/staff/tickets/%d", created.ID)
+	for _, route := range []struct{ name, path, body string }{
+		{"assign", staff + "/assign", `{"staff_id":1}`},
+		{"transitions", staff + "/transitions", `{"to":"in_progress"}`},
+	} {
+		for _, c := range []struct {
+			name  string
+			token string
+			want  int
+		}{
+			{"no token", "", http.StatusUnauthorized},
+			{"a requester's token", tokenA, http.StatusForbidden},
+		} {
+			t.Run(c.name+" "+route.name, func(t *testing.T) {
+				rec := callAs(t, h, c.token, "POST", route.path, route.body)
+				if rec.Code != c.want {
+					t.Fatalf("status %d, want %d, body %s", rec.Code, c.want, rec.Body)
+				}
+				if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+					t.Fatalf("content type %q", got)
+				}
+			})
+		}
+	}
+	rec = callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", created.ID), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "triaged" {
+		t.Errorf("status is %q, want triaged", got.Status)
+	}
+}
+
 func TestRequesterRoutesNeedAToken(t *testing.T) {
 	for _, c := range []struct{ name, token string }{
 		{"no token", ""},

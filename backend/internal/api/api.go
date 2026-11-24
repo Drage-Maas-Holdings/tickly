@@ -34,6 +34,15 @@ type createTicketRequest struct {
 	Priority    string `json:"priority"`
 }
 
+type assignTicketRequest struct {
+	StaffID int64 `json:"staff_id"`
+}
+
+type transitionTicketRequest struct {
+	To   string `json:"to"`
+	Note string `json:"note"`
+}
+
 type eventJSON struct {
 	Status store.Status `json:"status"`
 	At     time.Time    `json:"at"`
@@ -118,6 +127,45 @@ func New(s store.Store, log *slog.Logger, tokens Tokens) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
 	})
+	mux.HandleFunc("POST /v1/staff/tickets/{id}/assign", requireStaff(tokens, func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+			return
+		}
+		var req assignTicketRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		ticket, err := s.AssignTicket(r.Context(), id, req.StaffID)
+		if err != nil {
+			moveFailed(w, log, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
+	}))
+	mux.HandleFunc("POST /v1/staff/tickets/{id}/transitions", requireStaff(tokens, func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+			return
+		}
+		var req transitionTicketRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		to := store.Status(req.To)
+		if !store.KnownStatus(to) {
+			writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Content", "the status is not one of the list")
+			return
+		}
+		ticket, err := s.MoveTicket(r.Context(), id, to, req.Note)
+		if err != nil {
+			moveFailed(w, log, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
+	}))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "Not Found", "no route for "+r.Method+" "+r.URL.Path)
 	})
@@ -171,6 +219,23 @@ func requesterID(r *http.Request) int64 {
 	return id
 }
 
+// requireStaff answers 401 for a missing or unknown token and 403 for a requester token,
+// and otherwise calls next.
+func requireStaff(tokens Tokens, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := bearerToken(r)
+		if _, ok := tokenID(token, tokens.Staff); ok {
+			next(w, r)
+			return
+		}
+		if _, requester := tokenID(token, tokens.Requesters); requester {
+			writeProblem(w, http.StatusForbidden, "Forbidden", "this route is for staff")
+			return
+		}
+		writeProblem(w, http.StatusUnauthorized, "Unauthorized", "a staff token is needed")
+	}
+}
+
 // bearerToken returns the token after "Bearer ", or "" when the header is not that.
 func bearerToken(r *http.Request) string {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -218,6 +283,20 @@ func decode(w http.ResponseWriter, r *http.Request, into any) bool {
 func storeFailed(w http.ResponseWriter, log *slog.Logger, err error) {
 	log.Error("store call failed", "err", err)
 	writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "")
+}
+
+// moveFailed writes the problem for a refused or failed staff move.
+func moveFailed(w http.ResponseWriter, log *slog.Logger, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+	case errors.Is(err, store.ErrMoveNotAllowed):
+		writeProblem(w, http.StatusConflict, "Conflict", err.Error())
+	case errors.Is(err, store.ErrNoteRequired), errors.Is(err, store.ErrUnknownStaff):
+		writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Content", err.Error())
+	default:
+		storeFailed(w, log, err)
+	}
 }
 
 type statusRecorder struct {

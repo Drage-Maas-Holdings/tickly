@@ -209,24 +209,39 @@ func (s *SQLite) GetTicket(ctx context.Context, requesterID, id int64) (Ticket, 
 	if err != nil {
 		return Ticket{}, err
 	}
-	rows, err := s.read.QueryContext(ctx,
-		"SELECT status, at FROM ticket_events WHERE ticket_id = ? ORDER BY at, rowid", id)
+	ticket.Events, err = eventsOf(ctx, s.read, id)
 	if err != nil {
 		return Ticket{}, err
 	}
+	return ticket, nil
+}
+
+// queryer is what both *sql.DB and *sql.Tx offer for a select.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// eventsOf reads a ticket's history, oldest first.
+func eventsOf(ctx context.Context, q queryer, id int64) ([]Event, error) {
+	rows, err := q.QueryContext(ctx,
+		"SELECT status, at FROM ticket_events WHERE ticket_id = ? ORDER BY at, rowid", id)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
+	var events []Event
 	for rows.Next() {
 		var status, at string
 		if err := rows.Scan(&status, &at); err != nil {
-			return Ticket{}, err
+			return nil, err
 		}
 		when, err := time.Parse(time.RFC3339Nano, at)
 		if err != nil {
-			return Ticket{}, fmt.Errorf("ticket %d event: %w", id, err)
+			return nil, fmt.Errorf("ticket %d event: %w", id, err)
 		}
-		ticket.Events = append(ticket.Events, Event{Status: Status(status), At: when})
+		events = append(events, Event{Status: Status(status), At: when})
 	}
-	return ticket, rows.Err()
+	return events, rows.Err()
 }
 
 // ticketColumns selects a ticket with its team's name.
@@ -260,6 +275,119 @@ func scanTicket(row scanner) (Ticket, error) {
 // Ping reports whether both pools can reach the file.
 func (s *SQLite) Ping(ctx context.Context) error {
 	return errors.Join(s.write.PingContext(ctx), s.read.PingContext(ctx))
+}
+
+// AssignTicket moves a triaged ticket to assigned, naming the staff user, in one
+// transaction.
+func (s *SQLite) AssignTicket(ctx context.Context, id, staffID int64) (Ticket, error) {
+	var ticket Ticket
+	err := inTx(ctx, s.write, func(tx *sql.Tx) error {
+		var from Status
+		err := tx.QueryRowContext(ctx, "SELECT status FROM tickets WHERE id = ?", id).Scan(&from)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var known int
+		err = tx.QueryRowContext(ctx, "SELECT 1 FROM staff_users WHERE id = ?", staffID).Scan(&known)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrUnknownStaff
+		}
+		if err != nil {
+			return err
+		}
+		if err := CheckMove(from, StatusAssigned, ""); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx,
+			"UPDATE tickets SET status = ?, assignee_id = ? WHERE id = ? AND status = ?",
+			string(StatusAssigned), staffID, id, string(from))
+		if err != nil {
+			return err
+		}
+		changed, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			return ErrMoveNotAllowed
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO ticket_events (ticket_id, status, at) VALUES (?, ?, ?)",
+			id, string(StatusAssigned), s.now().Format(time.RFC3339Nano),
+		); err != nil {
+			return err
+		}
+		ticket, err = scanTicket(tx.QueryRowContext(ctx, ticketColumns+` WHERE t.id = ?`, id))
+		if err != nil {
+			return err
+		}
+		ticket.Events, err = eventsOf(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
+// MoveTicket moves a ticket one step forward, recording the event in the same transaction.
+// The update checks the status it read, so of two moves at the same moment only one wins.
+func (s *SQLite) MoveTicket(ctx context.Context, id int64, to Status, note string) (Ticket, error) {
+	var ticket Ticket
+	err := inTx(ctx, s.write, func(tx *sql.Tx) error {
+		var from Status
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM tickets WHERE id = ?", id).Scan(&from); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if to == StatusAssigned {
+			return ErrMoveNotAllowed
+		}
+		if err := CheckMove(from, to, note); err != nil {
+			return err
+		}
+		var err error
+		var res sql.Result
+		if to == StatusResolved {
+			res, err = tx.ExecContext(ctx,
+				"UPDATE tickets SET status = ?, resolution_note = ? WHERE id = ? AND status = ?",
+				string(to), note, id, string(from))
+		} else {
+			res, err = tx.ExecContext(ctx,
+				"UPDATE tickets SET status = ? WHERE id = ? AND status = ?",
+				string(to), id, string(from))
+		}
+		if err != nil {
+			return err
+		}
+		changed, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			return ErrMoveNotAllowed
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO ticket_events (ticket_id, status, at) VALUES (?, ?, ?)",
+			id, string(to), s.now().Format(time.RFC3339Nano),
+		); err != nil {
+			return err
+		}
+		ticket, err = scanTicket(tx.QueryRowContext(ctx, ticketColumns+` WHERE t.id = ?`, id))
+		if err != nil {
+			return err
+		}
+		ticket.Events, err = eventsOf(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return ticket, nil
 }
 
 // Close closes both pools.

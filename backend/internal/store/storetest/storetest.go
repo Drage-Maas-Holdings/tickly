@@ -5,6 +5,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"tickly/backend/internal/store"
@@ -64,6 +65,198 @@ func Run(t *testing.T, fresh func(t *testing.T) store.Store) {
 		}
 		if len(tickets) != 0 {
 			t.Fatalf("got %d tickets, want 0", len(tickets))
+		}
+	})
+
+	t.Run("assigning a triaged ticket", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticket, err := s.AssignTicket(ctx, made.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.Status != store.StatusAssigned {
+			t.Errorf("status is %q, want %q", ticket.Status, store.StatusAssigned)
+		}
+		if ticket.Assignee != 1 {
+			t.Errorf("assignee is %d, want 1", ticket.Assignee)
+		}
+		got, err := s.GetTicket(ctx, 1, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Events) != 3 || got.Events[2].Status != store.StatusAssigned {
+			t.Fatalf("events are %+v, want the last one assigned", got.Events)
+		}
+	})
+
+	t.Run("assigning to an unknown staff user is refused", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AssignTicket(ctx, made.ID, 99); !errors.Is(err, store.ErrUnknownStaff) {
+			t.Errorf("assigning to staff 99 gave %v, want ErrUnknownStaff", err)
+		}
+		ticket, err := s.GetTicket(ctx, 1, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.Status != store.StatusTriaged {
+			t.Errorf("status is %q, want %q", ticket.Status, store.StatusTriaged)
+		}
+		if len(ticket.Events) != 2 {
+			t.Errorf("got %d events, want 2", len(ticket.Events))
+		}
+	})
+
+	t.Run("a ticket moves to closed", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AssignTicket(ctx, made.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			to   store.Status
+			note string
+		}{
+			{store.StatusInProgress, ""},
+			{store.StatusResolved, "Replaced the toner"},
+			{store.StatusClosed, ""},
+		} {
+			if _, err := s.MoveTicket(ctx, made.ID, c.to, c.note); err != nil {
+				t.Fatalf("moving to %s: %v", c.to, err)
+			}
+		}
+		ticket, err := s.GetTicket(ctx, 1, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.Status != store.StatusClosed {
+			t.Errorf("status is %q, want %q", ticket.Status, store.StatusClosed)
+		}
+		if ticket.ResolutionNote != "Replaced the toner" {
+			t.Errorf("resolution note is %q, want %q", ticket.ResolutionNote, "Replaced the toner")
+		}
+		want := []store.Status{
+			store.StatusSubmitted, store.StatusTriaged, store.StatusAssigned,
+			store.StatusInProgress, store.StatusResolved, store.StatusClosed,
+		}
+		if len(ticket.Events) != len(want) {
+			t.Fatalf("events are %+v, want %v", ticket.Events, want)
+		}
+		for i, status := range want {
+			if ticket.Events[i].Status != status {
+				t.Errorf("event %d is %q, want %q", i, ticket.Events[i].Status, status)
+			}
+		}
+	})
+
+	t.Run("a refused move changes nothing", func(t *testing.T) {
+		s := fresh(t)
+		triaged, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, triaged.ID, store.StatusClosed, ""); !errors.Is(err, store.ErrMoveNotAllowed) {
+			t.Errorf("triaged to closed gave %v, want ErrMoveNotAllowed", err)
+		}
+		got, err := s.GetTicket(ctx, 1, triaged.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != store.StatusTriaged || len(got.Events) != 2 {
+			t.Errorf("after a refused move the ticket is %q with %d events, want triaged with 2", got.Status, len(got.Events))
+		}
+
+		progress, err := s.CreateTicket(ctx, 1, ticketIn(t, "Cannot sign in", "software", "low"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AssignTicket(ctx, progress.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, progress.ID, store.StatusInProgress, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, progress.ID, store.StatusResolved, ""); !errors.Is(err, store.ErrNoteRequired) {
+			t.Errorf("resolving with no note gave %v, want ErrNoteRequired", err)
+		}
+		got, err = s.GetTicket(ctx, 1, progress.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != store.StatusInProgress || len(got.Events) != 4 {
+			t.Errorf("after a refused move the ticket is %q with %d events, want in_progress with 4", got.Status, len(got.Events))
+		}
+	})
+
+	t.Run("only one of two simultaneous moves succeeds", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AssignTicket(ctx, made.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		errs := make(chan error, 10)
+		for range 10 {
+			wg.Go(func() {
+				<-start
+				_, err := s.MoveTicket(ctx, made.ID, store.StatusInProgress, "")
+				errs <- err
+			})
+		}
+		close(start)
+		wg.Wait()
+		close(errs)
+		succeeded := 0
+		for err := range errs {
+			switch {
+			case err == nil:
+				succeeded++
+			case !errors.Is(err, store.ErrMoveNotAllowed):
+				t.Errorf("a simultaneous move gave %v, want nil or ErrMoveNotAllowed", err)
+			}
+		}
+		if succeeded != 1 {
+			t.Errorf("%d moves succeeded, want exactly 1", succeeded)
+		}
+		ticket, err := s.GetTicket(ctx, 1, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.Status != store.StatusInProgress {
+			t.Errorf("status is %q, want %q", ticket.Status, store.StatusInProgress)
+		}
+		progress := 0
+		for _, event := range ticket.Events {
+			if event.Status == store.StatusInProgress {
+				progress++
+			}
+		}
+		if progress != 1 {
+			t.Errorf("the timeline holds %d in_progress events, want 1", progress)
+		}
+	})
+
+	t.Run("moving a missing ticket is not found", func(t *testing.T) {
+		s := fresh(t)
+		if _, err := s.AssignTicket(ctx, 999, 1); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("assigning ticket 999 gave %v, want ErrNotFound", err)
+		}
+		if _, err := s.MoveTicket(ctx, 999, store.StatusInProgress, ""); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("moving ticket 999 gave %v, want ErrNotFound", err)
 		}
 	})
 

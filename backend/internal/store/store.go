@@ -32,6 +32,12 @@ var (
 	ErrInvalidSubject = errors.New("the subject must be 1 to 200 characters")
 	// ErrInvalidDescription is returned for a description that is too long.
 	ErrInvalidDescription = errors.New("the description must be at most 5000 characters")
+	// ErrMoveNotAllowed is returned for a status change the state machine refuses.
+	ErrMoveNotAllowed = errors.New("the move is not allowed")
+	// ErrNoteRequired is returned when a ticket is resolved without a resolution note.
+	ErrNoteRequired = errors.New("a resolution note is required")
+	// ErrUnknownStaff is returned when a staff user is not one of the seeded list.
+	ErrUnknownStaff = errors.New("the staff user is not one of the list")
 )
 
 // Status is where a ticket sits in its life. Only the server sets one, and CheckMove holds
@@ -100,8 +106,43 @@ type Store interface {
 	ListTickets(ctx context.Context, requesterID int64) ([]Ticket, error)
 	// GetTicket returns one of the requester's tickets with its events, oldest first.
 	GetTicket(ctx context.Context, requesterID, id int64) (Ticket, error)
+	// AssignTicket moves a triaged ticket to assigned, names the staff user and records the
+	// event, in one transaction. It returns the ticket with its events.
+	AssignTicket(ctx context.Context, id, staffID int64) (Ticket, error)
+	// MoveTicket moves a ticket one step forward, recording the event in the same
+	// transaction. It returns the ticket with its events.
+	MoveTicket(ctx context.Context, id int64, to Status, note string) (Ticket, error)
 	// Ping reports whether the store can serve requests. /healthz calls it.
 	Ping(ctx context.Context) error
+}
+
+// allowedMoves holds the only status changes the state machine allows, one step forward.
+var allowedMoves = map[Status]Status{
+	StatusTriaged:    StatusAssigned,
+	StatusAssigned:   StatusInProgress,
+	StatusInProgress: StatusResolved,
+	StatusResolved:   StatusClosed,
+}
+
+// CheckMove reports whether a ticket may move from one status to another. Moves go forward
+// one step at a time, and resolving needs a resolution note.
+func CheckMove(from, to Status, note string) error {
+	if next, ok := allowedMoves[from]; !ok || next != to {
+		return ErrMoveNotAllowed
+	}
+	if to == StatusResolved && strings.TrimSpace(note) == "" {
+		return ErrNoteRequired
+	}
+	return nil
+}
+
+// KnownStatus reports whether s is one of the six statuses.
+func KnownStatus(s Status) bool {
+	switch s {
+	case StatusSubmitted, StatusTriaged, StatusAssigned, StatusInProgress, StatusResolved, StatusClosed:
+		return true
+	}
+	return false
 }
 
 // subjectIsValid reports whether a trimmed subject is 1 to MaxSubjectLength characters.

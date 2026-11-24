@@ -32,6 +32,9 @@ var categoryTeams = map[string]string{
 // knownPriorities is the memory copy of the priorities that migration 0002 seeds.
 var knownPriorities = map[string]bool{"low": true, "medium": true, "high": true}
 
+// knownStaff is the memory copy of the staff users that migration 0002 seeds.
+var knownStaff = map[int64]bool{1: true}
+
 // CreateTicket stores a new ticket.
 func (m *Memory) CreateTicket(_ context.Context, requesterID int64, in TicketInput) (Ticket, error) {
 	team, ok := categoryTeams[in.Category]
@@ -95,3 +98,55 @@ func (m *Memory) GetTicket(_ context.Context, requesterID, id int64) (Ticket, er
 
 // Ping always succeeds.
 func (m *Memory) Ping(_ context.Context) error { return nil }
+
+// AssignTicket moves a triaged ticket to assigned.
+func (m *Memory) AssignTicket(_ context.Context, id, staffID int64) (Ticket, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.tickets {
+		ticket := m.tickets[i]
+		if ticket.ID != id {
+			continue
+		}
+		if !knownStaff[staffID] {
+			return Ticket{}, ErrUnknownStaff
+		}
+		if err := CheckMove(ticket.Status, StatusAssigned, ""); err != nil {
+			return Ticket{}, err
+		}
+		ticket.Status = StatusAssigned
+		ticket.Assignee = staffID
+		ticket.Events = append(ticket.Events, Event{Status: StatusAssigned, At: m.now()})
+		m.tickets[i] = ticket
+		ticket.Events = append([]Event(nil), ticket.Events...)
+		return ticket, nil
+	}
+	return Ticket{}, ErrNotFound
+}
+
+// MoveTicket moves a ticket one step forward.
+func (m *Memory) MoveTicket(_ context.Context, id int64, to Status, note string) (Ticket, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.tickets {
+		ticket := m.tickets[i]
+		if ticket.ID != id {
+			continue
+		}
+		if to == StatusAssigned {
+			return Ticket{}, ErrMoveNotAllowed
+		}
+		if err := CheckMove(ticket.Status, to, note); err != nil {
+			return Ticket{}, err
+		}
+		ticket.Status = to
+		if to == StatusResolved {
+			ticket.ResolutionNote = note
+		}
+		ticket.Events = append(ticket.Events, Event{Status: to, At: m.now()})
+		m.tickets[i] = ticket
+		ticket.Events = append([]Event(nil), ticket.Events...)
+		return ticket, nil
+	}
+	return Ticket{}, ErrNotFound
+}
