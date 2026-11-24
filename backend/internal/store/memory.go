@@ -99,19 +99,24 @@ func (m *Memory) GetTicket(_ context.Context, requesterID, id int64) (Ticket, er
 // Ping always succeeds.
 func (m *Memory) Ping(_ context.Context) error { return nil }
 
-// AssignTicket moves a triaged ticket to assigned.
+// AssignTicket moves a triaged ticket to assigned, naming the staff user.
 func (m *Memory) AssignTicket(_ context.Context, id, staffID int64) (Ticket, error) {
-	return m.move(id, StatusAssigned, "", true, staffID)
+	if !knownStaff[staffID] {
+		return Ticket{}, ErrUnknownStaff
+	}
+	return m.move(id, StatusAssigned, "", staffID)
 }
 
-// MoveTicket moves a ticket one step forward.
+// MoveTicket moves a ticket one step forward. A move to assigned goes through AssignTicket.
 func (m *Memory) MoveTicket(_ context.Context, id int64, to Status, note string) (Ticket, error) {
-	return m.move(id, to, note, false, 0)
+	if to == StatusAssigned {
+		return Ticket{}, ErrMoveNotAllowed
+	}
+	return m.move(id, to, note, 0)
 }
 
-// move is the one move of a ticket, under the mutex. With assign set, it also names staffID
-// as the assignee. Without it, a move to assigned is refused.
-func (m *Memory) move(id int64, to Status, note string, assign bool, staffID int64) (Ticket, error) {
+// move is the one move of a ticket, under the mutex. An assignee of 0 leaves the assignee as it is.
+func (m *Memory) move(id int64, to Status, note string, assignee int64) (Ticket, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.tickets {
@@ -119,19 +124,12 @@ func (m *Memory) move(id int64, to Status, note string, assign bool, staffID int
 		if ticket.ID != id {
 			continue
 		}
-		if assign {
-			if !knownStaff[staffID] {
-				return Ticket{}, ErrUnknownStaff
-			}
-		} else if to == StatusAssigned {
-			return Ticket{}, ErrMoveNotAllowed
-		}
 		if err := CheckMove(ticket.Status, to, note); err != nil {
 			return Ticket{}, err
 		}
 		ticket.Status = to
-		if assign {
-			ticket.Assignee = staffID
+		if assignee != 0 {
+			ticket.Assignee = assignee
 		}
 		if to == StatusResolved {
 			ticket.ResolutionNote = note
