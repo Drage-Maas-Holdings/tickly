@@ -2,24 +2,51 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"tickly/backend/internal/api"
 	"tickly/backend/internal/store"
 )
 
+// The requester tokens the handler tests use. Requester A is id 1 and requester B is id 2,
+// because the server maps the real token to the test requester, id 1.
+const (
+	tokenA = "requester-a-token"
+	tokenB = "requester-b-token"
+	tokenS = "staff-token"
+)
+
+func testTokens() api.Tokens {
+	return api.Tokens{
+		Requesters: map[string]int64{tokenA: 1, tokenB: 2},
+		Staff:      map[string]int64{tokenS: 1},
+	}
+}
+
 func newServer() http.Handler {
-	return api.New(store.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return api.New(store.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)), testTokens())
 }
 
 func call(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return callAs(t, h, "", method, path, body)
+}
+
+// callAs sends a request as the holder of token, or with no Authorization header when token
+// is empty.
+func callAs(t *testing.T, h http.Handler, token, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -32,59 +59,168 @@ func TestHealthzAnswersOK(t *testing.T) {
 	}
 }
 
-func TestACreatedItemIsListed(t *testing.T) {
-	h := newServer()
-	rec := call(t, h, "POST", "/v1/items", `{"name": "  milk "}`)
+func TestSubmittingATicketGivesItsReference(t *testing.T) {
+	rec := callAs(t, newServer(), tokenA, "POST", "/v1/tickets", `{"subject":"Printer jams","category":"hardware","priority":"high"}`)
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("create: status %d, body %s", rec.Code, rec.Body)
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
 	}
-	rec = call(t, h, "GET", "/v1/items", "")
-	var items []struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
+	var got struct {
+		Reference string `json:"reference"`
+		Status    string `json:"status"`
+		Team      string `json:"team"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Name != "milk" {
-		t.Fatalf("got %+v", items)
+	if got.Reference != "TKT-0001" || got.Status != "triaged" || got.Team != "Field support" {
+		t.Fatalf("got %+v", got)
 	}
 }
 
-func TestAnEmptyListIsAnArrayNotNull(t *testing.T) {
-	rec := call(t, newServer(), "GET", "/v1/items", "")
-	if strings.TrimSpace(rec.Body.String()) != "[]" {
-		t.Fatalf("got %s", rec.Body)
-	}
-}
-
-func TestBadInputIsProblemDetails(t *testing.T) {
-	cases := []struct {
-		name, method, path, body string
-		status                   int
-	}{
-		{"an empty name", "POST", "/v1/items", `{"name": " "}`, http.StatusUnprocessableEntity},
-		{"an unknown field", "POST", "/v1/items", `{"name": "a", "colour": "red"}`, http.StatusBadRequest},
-		{"not JSON", "POST", "/v1/items", `name=a`, http.StatusBadRequest},
-		{"two objects", "POST", "/v1/items", `{"name": "a"} {"name": "b"}`, http.StatusBadRequest},
-		{"a large body", "POST", "/v1/items", `{"name": "` + strings.Repeat("a", api.MaxBodyBytes) + `"}`, http.StatusRequestEntityTooLarge},
-		{"an unknown route", "GET", "/v2/items", "", http.StatusNotFound},
-	}
-	for _, c := range cases {
+func TestRefusedTicketsAreProblemDetailsAndStoreNothing(t *testing.T) {
+	h := newServer()
+	for _, c := range []struct{ name, body string }{
+		{"a blank subject", ticketBody(" ", "hardware", "high")},
+		{"an unknown category", ticketBody("Printer jams", "printers", "high")},
+		{"an unknown priority", ticketBody("Printer jams", "hardware", "urgent")},
+	} {
 		t.Run(c.name, func(t *testing.T) {
-			rec := call(t, newServer(), c.method, c.path, c.body)
-			if rec.Code != c.status {
-				t.Fatalf("status %d, want %d", rec.Code, c.status)
+			rec := callAs(t, h, tokenA, "POST", "/v1/tickets", c.body)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status %d, body %s", rec.Code, rec.Body)
 			}
 			if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
 				t.Fatalf("content type %q", got)
 			}
-			var p struct {
-				Status int `json:"status"`
-			}
-			if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Status != c.status {
-				t.Fatalf("body %s", rec.Body)
-			}
 		})
+	}
+	rec := callAs(t, h, tokenA, "GET", "/v1/tickets", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: status %d, body %s", rec.Code, rec.Body)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
+		t.Fatalf("the list is %s, want []", got)
+	}
+}
+
+// ticketBody builds a submit request body.
+func ticketBody(subject, category, priority string) string {
+	return fmt.Sprintf(`{"subject":%q,"category":%q,"priority":%q}`, subject, category, priority)
+}
+
+func TestRequestersSeeOnlyTheirOwnTickets(t *testing.T) {
+	h := newServer()
+	for _, subject := range []string{"Printer jams", "Cannot sign in"} {
+		if rec := callAs(t, h, tokenA, "POST", "/v1/tickets", ticketBody(subject, "hardware", "high")); rec.Code != http.StatusCreated {
+			t.Fatalf("submit %q: status %d, body %s", subject, rec.Code, rec.Body)
+		}
+	}
+	if rec := callAs(t, h, tokenB, "POST", "/v1/tickets", ticketBody("Screen flickers", "software", "low")); rec.Code != http.StatusCreated {
+		t.Fatalf("submit: status %d, body %s", rec.Code, rec.Body)
+	}
+	a := listTickets(t, h, tokenA)
+	if len(a) != 2 {
+		t.Fatalf("requester A sees %d tickets, want 2: %+v", len(a), a)
+	}
+	for _, ticket := range a {
+		if ticket.Reference == "" || ticket.Subject == "" || ticket.Status == "" {
+			t.Errorf("a listed ticket is missing a field: %+v", ticket)
+		}
+	}
+	b := listTickets(t, h, tokenB)
+	if len(b) != 1 || b[0].Subject != "Screen flickers" {
+		t.Fatalf("requester B sees %+v, want one ticket", b)
+	}
+}
+
+type listedTicket struct {
+	Reference string `json:"reference"`
+	Subject   string `json:"subject"`
+	Status    string `json:"status"`
+}
+
+func listTickets(t *testing.T, h http.Handler, token string) []listedTicket {
+	t.Helper()
+	rec := callAs(t, h, token, "GET", "/v1/tickets", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: status %d, body %s", rec.Code, rec.Body)
+	}
+	var tickets []listedTicket
+	if err := json.Unmarshal(rec.Body.Bytes(), &tickets); err != nil {
+		t.Fatal(err)
+	}
+	return tickets
+}
+
+func TestATicketShowsItsTeamAndTimeline(t *testing.T) {
+	h := newServer()
+	rec := callAs(t, h, tokenA, "POST", "/v1/tickets", ticketBody("Printer jams", "hardware", "high"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("submit: status %d, body %s", rec.Code, rec.Body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/v1/tickets/%d", created.ID)
+
+	rec = callAs(t, h, tokenA, "GET", path, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status string `json:"status"`
+		Team   string `json:"team"`
+		Events []struct {
+			Status string    `json:"status"`
+			At     time.Time `json:"at"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "triaged" || got.Team != "Field support" {
+		t.Fatalf("status %q, team %q", got.Status, got.Team)
+	}
+	if len(got.Events) != 2 || got.Events[0].Status != "submitted" || got.Events[1].Status != "triaged" {
+		t.Fatalf("events are %+v, want submitted then triaged", got.Events)
+	}
+	for i, event := range got.Events {
+		if event.At.IsZero() {
+			t.Errorf("event %d has no time", i)
+		}
+	}
+
+	rec = callAs(t, h, tokenB, "GET", path, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("another requester got %d, want 404", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type %q", got)
+	}
+}
+
+func TestRequesterRoutesNeedAToken(t *testing.T) {
+	for _, c := range []struct{ name, token string }{
+		{"no token", ""},
+		{"an unknown token", "wrong"},
+	} {
+		for _, route := range []struct{ method, path string }{
+			{"GET", "/v1/tickets"},
+			{"POST", "/v1/tickets"},
+			{"GET", "/v1/tickets/1"},
+		} {
+			t.Run(c.name+" "+route.method+" "+route.path, func(t *testing.T) {
+				rec := callAs(t, newServer(), c.token, route.method, route.path, ticketBody("Printer jams", "hardware", "high"))
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("status %d, want 401", rec.Code)
+				}
+				if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+					t.Fatalf("content type %q", got)
+				}
+			})
+		}
 	}
 }

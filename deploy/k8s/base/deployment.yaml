@@ -31,6 +31,17 @@ spec:
               value: ":8080"
             - name: DATABASE_PATH
               value: /data/tickly.db
+            # `make deploy` writes both keys to this Secret; no manifest creates it.
+            - name: REQUESTER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: api-tokens
+                  key: requester-token
+            - name: STAFF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: api-tokens
+                  key: staff-token
           volumeMounts:
             - name: data
               mountPath: /data

@@ -37,8 +37,14 @@ image:
 	docker build -t $(IMAGE) backend
 	docker push $(IMAGE)
 
-# Apply the manifests to runner's k3s and roll the API onto the newest image.
+# Apply the manifests to runner's k3s and roll the API onto the newest image. The Secret
+# comes from .env, because git holds no token. The namespace goes first, because the Secret
+# needs it.
 deploy:
+	@test -n "$(REQUESTER_TOKEN)" || { echo "REQUESTER_TOKEN is empty in .env" >&2; exit 1; }
+	@test -n "$(STAFF_TOKEN)" || { echo "STAFF_TOKEN is empty in .env" >&2; exit 1; }
+	kubectl apply -f deploy/k8s/dev/namespace.yaml
+	kubectl -n $(NAMESPACE) create secret generic api-tokens --from-literal=requester-token=$(REQUESTER_TOKEN) --from-literal=staff-token=$(STAFF_TOKEN) --dry-run=client -o yaml | kubectl apply -f -
 	kubectl apply -k deploy/k8s/dev
 	kubectl -n $(NAMESPACE) rollout restart deployment/api
 	kubectl -n $(NAMESPACE) rollout status deployment/api --timeout=120s
