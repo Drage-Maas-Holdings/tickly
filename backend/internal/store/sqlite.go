@@ -123,9 +123,10 @@ func (s *SQLite) CreateTicket(ctx context.Context, requesterID int64, in TicketI
 	var ticket Ticket
 	err := inTx(ctx, s.write, func(tx *sql.Tx) error {
 		var teamID int64
+		var team string
 		err := tx.QueryRowContext(ctx,
 			"SELECT c.team_id, t.name FROM categories c JOIN teams t ON t.id = c.team_id WHERE c.key = ?",
-			in.Category).Scan(&teamID, &ticket.Team)
+			in.Category).Scan(&teamID, &team)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrUnknownCategory
 		}
@@ -148,6 +149,7 @@ func (s *SQLite) CreateTicket(ctx context.Context, requesterID int64, in TicketI
 			Category:    in.Category,
 			Priority:    in.Priority,
 			Status:      StatusTriaged,
+			Team:        team,
 			CreatedAt:   now,
 		}
 		err = tx.QueryRowContext(ctx,
