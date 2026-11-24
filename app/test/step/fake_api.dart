@@ -78,8 +78,8 @@ class FakeTicketsApi {
       'status': status,
       'team': 'Field support',
       'created_at': time,
-      if (assignee != null) 'assignee_name': assignee,
-      if (resolutionNote != null) 'resolution_note': resolutionNote,
+      'assignee_name': ?assignee,
+      'resolution_note': ?resolutionNote,
       'events': [
         for (final each in _statusesUpTo(status)) {'status': each, 'at': time},
       ],
