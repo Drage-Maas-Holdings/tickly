@@ -1,0 +1,8 @@
+# The restricted Pod Security level refuses a pod that runs as root or can gain privileges.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tickly
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

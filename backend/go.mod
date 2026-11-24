@@ -1,3 +1,3 @@
-module github.com/Drage-Maas-Holdings/tickly/backend
+module tickly/backend
 
 go 1.27.4

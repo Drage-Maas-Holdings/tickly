@@ -1,0 +1,20 @@
+# Development on runner's k3s: `make deploy`. The image comes from the registry container on
+# runner (localhost:5000), and Always makes each rollout restart pull the newest :dev build.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: tickly
+resources:
+  - namespace.yaml
+  - ../base
+images:
+  - name: api
+    newName: localhost:5000/tickly-api
+    newTag: dev
+patches:
+  - target:
+      kind: Deployment
+      name: api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always

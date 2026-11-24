@@ -1,0 +1,13 @@
+# The API as plain Kubernetes, with nothing specific to k3s, so a hosted cluster can run it.
+# deploy/k8s/dev/ adds runner's namespace and image. A production overlay comes with the
+# production cluster (prompts/default-stack.md, "Mobile stack", open items).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: api
+      app.kubernetes.io/part-of: tickly
+    includeSelectors: true
+resources:
+  - deployment.yaml
+  - service.yaml

@@ -1,30 +1,38 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:convert';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tickly/api.dart';
 import 'package:tickly/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('a refused item shows the API problem in a snack bar', (
+    tester,
+  ) async {
+    final api = ApiClient(
+      Uri.parse('https://api.test:8100'),
+      client: MockClient((request) async {
+        if (request.method == 'GET') return http.Response('[]', 200);
+        return http.Response(
+          jsonEncode({
+            'title': 'Unprocessable Content',
+            'status': 422,
+            'detail': 'too long',
+          }),
+          422,
+        );
+      }),
+    );
+    await tester.pumpWidget(App(api: api));
+    await tester.pumpAndSettle();
+    expect(find.text('No items yet'), findsOneWidget);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.enterText(find.byKey(const Key('name-field')), 'x');
+    await tester.tap(find.byKey(const Key('add-button')));
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Unprocessable Content: too long'), findsOneWidget);
   });
 }

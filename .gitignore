@@ -1,0 +1,3 @@
+.env
+# Flutter writes its own app/.gitignore for the build output and tool folders.
+backend/server

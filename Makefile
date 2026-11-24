@@ -1,0 +1,60 @@
+# Commands for tickly. On runner, the test, lint and image targets go through test-queue
+# (AGENTS.md). OUT is the working folder: a queued job runs in a copy and writes generated
+# files back there.
+-include .env
+export
+
+OUT ?= .
+NAMESPACE := tickly
+IMAGE := localhost:5000/tickly-api:dev
+API_URL := https://runner.tail9f6fa3.ts.net:$(DEV_PORT)
+
+.PHONY: test test-backend test-app lint vuln features image deploy dev run apk check-stack
+
+test: test-backend test-app
+
+test-backend:
+	cd backend && go test -race ./...
+
+test-app:
+	cd app && flutter pub get && flutter test
+
+lint:
+	@unformatted=$$(cd backend && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
+	cd backend && go vet ./...
+	cd app && flutter pub get && dart format --output=none --set-exit-if-changed lib test && flutter analyze
+
+vuln:
+	cd backend && govulncheck ./...
+
+# After changing a .feature file: regenerate its test and add any new step files in test/step/.
+features:
+	cd app && flutter pub get && dart run build_runner build --delete-conflicting-outputs
+	if [ "$(OUT)" != "." ]; then cp app/test/*_test.dart $(OUT)/app/test/ && mkdir -p $(OUT)/app/test/step && cp -n app/test/step/*.dart $(OUT)/app/test/step/; fi
+
+# Build the API image and push it to the registry on runner, where k3s pulls it from.
+image:
+	docker build -t $(IMAGE) backend
+	docker push $(IMAGE)
+
+# Apply the manifests to runner's k3s and roll the API onto the newest image.
+deploy:
+	kubectl apply -k deploy/k8s/dev
+	kubectl -n $(NAMESPACE) rollout restart deployment/api
+	kubectl -n $(NAMESPACE) rollout status deployment/api --timeout=120s
+
+# Serve the API from k3s over tailnet HTTPS until Ctrl-C. Start it again after `make deploy`,
+# because a port-forward ends when its pod does.
+dev:
+	dev-https $(DEV_PORT) -- kubectl -n $(NAMESPACE) port-forward service/api $(DEV_PORT):80
+
+# Run the app on the connected phone with hot reload. The phone needs Tailscale on.
+run:
+	cd app && flutter run --dart-define=API_BASE_URL=$(API_URL)
+
+# A debug APK pointed at the dev API, in app/build/app/outputs/flutter-apk/.
+apk:
+	cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL)
+
+check-stack:
+	python3 -I $(HOME)/.claude/skills/mobile-stack/scripts/check_project.py .
