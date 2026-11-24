@@ -16,6 +16,10 @@ var statusNames = map[string]string{
 // statusOrder is the order the status filter lists them in, oldest state first.
 var statusOrder = []string{"submitted", "triaged", "assigned", "in_progress", "resolved", "closed"}
 
+// boardStatuses are the board's columns, in life order. Submitted and closed tickets have no
+// column, so the board leaves them out.
+var boardStatuses = []string{"triaged", "assigned", "in_progress", "resolved"}
+
 // teamNames are the teams a ticket can belong to. The API filters on the name.
 var teamNames = []string{"Service desk", "Field support", "Applications"}
 

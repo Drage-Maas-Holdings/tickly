@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -20,10 +21,21 @@ type server struct {
 type listData struct {
 	Filter     Filter
 	Tickets    []Ticket
+	Columns    []column
+	Board      bool
 	Message    string
 	Teams      []string
 	Statuses   []named
 	Priorities []named
+	ListURL    string
+	BoardURL   string
+}
+
+// column is one board column: a status with the tickets that sit in it.
+type column struct {
+	Status  string
+	Name    string
+	Tickets []Ticket
 }
 
 // ticketData is what the ticket page's template shows.
@@ -51,23 +63,75 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	s.showList(w, r, http.StatusOK, "")
 }
 
-// showList renders the list page with the filter from the query string and an optional
-// message above the rows.
+// showList renders the list page or, with view=board, the board, with the filter from the
+// query string and an optional message above the rows.
 func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, message string) {
 	filter := filterFrom(r)
+	board := r.URL.Query().Get("view") == "board"
+	if board {
+		filter.Status = ""
+	}
 	tickets, err := s.api.ListTickets(r.Context(), filter)
 	if err != nil {
 		s.apiFailed(w, err)
 		return
 	}
-	s.render(w, status, "list", listData{
+	data := listData{
 		Filter:     filter,
-		Tickets:    tickets,
+		Board:      board,
 		Message:    message,
 		Teams:      teamNames,
 		Statuses:   statusList(),
 		Priorities: priorityNames,
-	})
+		ListURL:    viewURL("", filter),
+		BoardURL:   viewURL("board", filter),
+	}
+	if board {
+		data.Columns = boardColumns(tickets)
+	} else {
+		data.Tickets = tickets
+	}
+	s.render(w, status, "list", data)
+}
+
+// boardColumns groups the tickets into the four open columns, in life order, and keeps the
+// API's newest-first order inside each. Submitted and closed tickets have no column.
+func boardColumns(tickets []Ticket) []column {
+	columns := make([]column, 0, len(boardStatuses))
+	at := make(map[string]int, len(boardStatuses))
+	for _, status := range boardStatuses {
+		at[status] = len(columns)
+		columns = append(columns, column{Status: status, Name: statusName(status)})
+	}
+	for _, ticket := range tickets {
+		if i, ok := at[ticket.Status]; ok {
+			columns[i].Tickets = append(columns[i].Tickets, ticket)
+		}
+	}
+	return columns
+}
+
+// viewURL builds a link to the list, or the board when view is "board", that keeps the team,
+// priority and My tickets filters. The status filter belongs to the list only, so neither
+// link carries it.
+func viewURL(view string, filter Filter) string {
+	query := url.Values{}
+	if view != "" {
+		query.Set("view", view)
+	}
+	if filter.Team != "" {
+		query.Set("team", filter.Team)
+	}
+	if filter.Priority != "" {
+		query.Set("priority", filter.Priority)
+	}
+	if filter.Mine {
+		query.Set("mine", "1")
+	}
+	if encoded := query.Encode(); encoded != "" {
+		return "/?" + encoded
+	}
+	return "/"
 }
 
 // ticket shows one ticket with its description, timeline, assignee and resolution note.

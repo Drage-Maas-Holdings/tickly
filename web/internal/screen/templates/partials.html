@@ -14,3 +14,44 @@
   </form>
 </header>
 {{end}}
+
+{{define "rows"}}
+<table class="tickets">
+  <thead>
+    <tr><th>Reference</th><th>Subject</th><th>Status</th><th>Team</th><th>Priority</th><th>Assignee</th></tr>
+  </thead>
+  <tbody>
+    {{range .Tickets}}
+    <tr>
+      <td><a href="/tickets/{{.ID}}">{{.Reference}}</a></td>
+      <td><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
+      <td>{{statusName .Status}}</td>
+      <td>{{.Team}}</td>
+      <td>{{priorityName .Priority}}</td>
+      <td>{{if .AssigneeName}}{{.AssigneeName}}{{else}}Unassigned{{end}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="6" class="empty">No tickets match these filters.</td></tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{define "board"}}
+<div class="board">
+  {{range .Columns}}
+  <section class="column" data-column="{{.Status}}">
+    <h2>{{.Name}}</h2>
+    {{range .Tickets}}
+    <article class="card">
+      <a class="reference" href="/tickets/{{.ID}}">{{.Reference}}</a>
+      <a class="subject" href="/tickets/{{.ID}}">{{.Subject}}</a>
+      <p class="meta">{{.Team}} · {{priorityName .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}}</p>
+    </article>
+    {{else}}
+    <p class="empty">No tickets.</p>
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

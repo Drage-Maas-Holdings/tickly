@@ -30,6 +30,76 @@ func ticketOne() screen.Ticket {
 	return screen.Ticket{ID: 1, Reference: "TKT-0001", Subject: "Printer jams"}
 }
 
+// boardColumn returns the part of the board that belongs to one status column.
+func boardColumn(t *testing.T, body, status string) string {
+	t.Helper()
+	marker := `data-column="` + status + `"`
+	start := strings.Index(body, marker)
+	if start < 0 {
+		t.Fatalf("the board has no %s column:\n%s", status, body)
+	}
+	rest := body[start+len(marker):]
+	if end := strings.Index(rest, `data-column="`); end >= 0 {
+		rest = rest[:end]
+	}
+	return rest
+}
+
+// TestBoardGroupsOpenTicketsByStatus pins the board to the four open columns, newest first
+// inside each, with closed tickets left out and the status filter ignored.
+func TestBoardGroupsOpenTicketsByStatus(t *testing.T) {
+	tickets := []screen.Ticket{
+		{ID: 6, Reference: "TKT-0006", Subject: "Closed ticket", Status: "closed"},
+		{ID: 5, Reference: "TKT-0005", Subject: "Resolved ticket", Status: "resolved"},
+		{ID: 4, Reference: "TKT-0004", Subject: "In progress ticket", Status: "in_progress"},
+		{ID: 3, Reference: "TKT-0003", Subject: "Assigned ticket", Status: "assigned"},
+		{ID: 2, Reference: "TKT-0002", Subject: "Triaged ticket", Status: "triaged"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Submitted ticket", Status: "submitted"},
+	}
+	api := &fakeAPI{tickets: tickets}
+	handler := newScreen(t, api)
+
+	recorder := get(t, handler, "/?view=board&status=closed")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200", recorder.Code)
+	}
+	body := recorder.Body.String()
+
+	want := []struct{ status, subject string }{
+		{"triaged", "Triaged ticket"},
+		{"assigned", "Assigned ticket"},
+		{"in_progress", "In progress ticket"},
+		{"resolved", "Resolved ticket"},
+	}
+	last := -1
+	for _, column := range want {
+		content := boardColumn(t, body, column.status)
+		if got := strings.Count(content, "/tickets/"); got != 2 {
+			t.Errorf("the %s column has %d links, want one ticket's reference and subject:\n%s",
+				column.status, got, content)
+		}
+		if !strings.Contains(content, column.subject) {
+			t.Errorf("the %s column does not hold %q:\n%s", column.status, column.subject, content)
+		}
+		at := strings.Index(body, `data-column="`+column.status+`"`)
+		if at < last {
+			t.Errorf("the %s column is out of order", column.status)
+		}
+		last = at
+	}
+	for _, status := range []string{"submitted", "closed"} {
+		if strings.Contains(body, `data-column="`+status+`"`) {
+			t.Errorf("the board has a %s column", status)
+		}
+	}
+	if strings.Contains(body, "Closed ticket") {
+		t.Error("the board shows the closed ticket")
+	}
+	if api.lastFilter.Status != "" {
+		t.Errorf("the API was asked for status %q, want the board to ignore the status filter", api.lastFilter.Status)
+	}
+}
+
 func TestSearchOpensTheTicketPage(t *testing.T) {
 	api := &fakeAPI{tickets: []screen.Ticket{ticketOne()}}
 	handler := newScreen(t, api)

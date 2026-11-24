@@ -86,6 +86,17 @@ class Servers:
     def assign_to_me(self, ticket_id):
         self.post(f"/v1/staff/tickets/{ticket_id}/assign", self.staff_token, {})
 
+    def move(self, ticket_id, to, note=""):
+        return self.post(
+            f"/v1/staff/tickets/{ticket_id}/transitions", self.staff_token, {"to": to, "note": note}
+        )
+
+    def close_ticket(self, ticket_id):
+        self.assign_to_me(ticket_id)
+        self.move(ticket_id, "in_progress")
+        self.move(ticket_id, "resolved", "Replaced the laptop.")
+        self.move(ticket_id, "closed")
+
 
 @pytest.fixture
 def servers(binaries, tmp_path):
@@ -182,6 +193,37 @@ def assigned_to_me(servers, scenario, subject):
     servers.assign_to_me(scenario[subject])
 
 
+@given(
+    parsers.parse(
+        '"{first}" ({first_category}) {first_status}, "{second}" ({second_category}) {second_status} and "{third}" ({third_category}) {third_status}'
+    )
+)
+def three_tickets_in_statuses(
+    servers,
+    scenario,
+    first,
+    first_category,
+    first_status,
+    second,
+    second_category,
+    second_status,
+    third,
+    third_category,
+    third_status,
+):
+    for subject, category, status in (
+        (first, first_category, first_status),
+        (second, second_category, second_status),
+        (third, third_category, third_status),
+    ):
+        ticket_id = servers.create_ticket(subject, category.lower(), "medium")
+        scenario[subject] = ticket_id
+        if status == "assigned":
+            servers.assign_to_me(ticket_id)
+        elif status == "closed":
+            servers.close_ticket(ticket_id)
+
+
 @given(parsers.parse("I picked team {team}"))
 def picked_team(page, servers, team):
     open_screen(page, servers)
@@ -207,9 +249,22 @@ def turned_on_mine(page):
 
 
 @when(parsers.parse('I click "{subject}"'))
-def clicked_row(page, subject):
+def clicked_row(page, scenario, subject):
+    scenario["clicked"] = subject
     page.get_by_role("link", name=subject).click()
     page.wait_for_load_state()
+
+
+@when(parsers.parse("I switch to Board and pick team {team}"))
+def switched_to_board_and_picked(page, servers, team):
+    open_screen(page, servers)
+    page.get_by_role("link", name="Board").click()
+    expect(page.locator(".board")).to_be_visible()
+    # htmx binds the swapped view's triggers when it settles, so wait for that before
+    # picking a filter.
+    expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
+    page.select_option("select[name=team]", team)
+    expect(page.locator(".board .card")).to_have_count(1)
 
 
 @when(parsers.parse('I search for "{ref}"'))
@@ -269,3 +324,25 @@ def ticket_page_details(page):
 def ticket_page(page, subject):
     expect(page.locator("main")).to_contain_text(subject)
     expect(page).to_have_url(re.compile(r".*/tickets/1$"))
+
+
+@then(parsers.parse('"{subject}" is in the Triaged column and the other two do not show'))
+def triaged_column(page, subject):
+    expect(page.locator('section[data-column="triaged"]')).to_contain_text(subject)
+    expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
+    expect(page.locator("#view")).not_to_contain_text("Old laptop")
+
+
+@then("the board and the filter are still there")
+def board_and_filter_kept(page):
+    assert "view=board" in page.url
+    expect(page.locator(".board")).to_be_visible()
+    expect(page.locator("select[name=status]")).to_have_count(0)
+    assert page.locator("select[name=team]").input_value() == "Field support"
+    expect(page.locator('section[data-column="triaged"]')).to_contain_text("Printer jams")
+
+
+@then("its ticket page opens")
+def clicked_ticket_page(page, scenario):
+    expect(page.locator("main")).to_contain_text(scenario["clicked"])
+    expect(page).to_have_url(re.compile(r".*/tickets/\d+$"))

@@ -8,50 +8,37 @@
 {{template "header"}}
 <main>
   <h1>Tickets</h1>
-  <form class="filters" method="get" action="/"
-        hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true">
-    <label>Team
-      <select name="team">
-        <option value="">All teams</option>
-        {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
-      </select>
-    </label>
-    <label>Status
-      <select name="status">
-        <option value="">Any status</option>
-        {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
-    </label>
-    <label>Priority
-      <select name="priority">
-        <option value="">Any priority</option>
-        {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
-    </label>
-    <label class="mine"><input type="checkbox" name="mine" value="1"{{if .Filter.Mine}} checked{{end}}> My tickets</label>
-    <button type="submit">Apply</button>
-  </form>
   <div id="view">
     {{if .Message}}<p class="message" role="status">{{.Message}}</p>{{end}}
-    <table class="tickets">
-      <thead>
-        <tr><th>Reference</th><th>Subject</th><th>Status</th><th>Team</th><th>Priority</th><th>Assignee</th></tr>
-      </thead>
-      <tbody>
-        {{range .Tickets}}
-        <tr>
-          <td><a href="/tickets/{{.ID}}">{{.Reference}}</a></td>
-          <td><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
-          <td>{{statusName .Status}}</td>
-          <td>{{.Team}}</td>
-          <td>{{priorityName .Priority}}</td>
-          <td>{{if .AssigneeName}}{{.AssigneeName}}{{else}}Unassigned{{end}}</td>
-        </tr>
-        {{else}}
-        <tr><td colspan="6" class="empty">No tickets match these filters.</td></tr>
-        {{end}}
-      </tbody>
-    </table>
+    <nav class="views" aria-label="Views">
+      <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if not .Board}} aria-current="page"{{end}}>List</a>
+      <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if .Board}} aria-current="page"{{end}}>Board</a>
+    </nav>
+    <form class="filters" method="get" action="/"
+          hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true">
+      {{if .Board}}<input type="hidden" name="view" value="board">{{end}}
+      <label>Team
+        <select name="team">
+          <option value="">All teams</option>
+          {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      {{if not .Board}}<label>Status
+        <select name="status">
+          <option value="">Any status</option>
+          {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>{{end}}
+      <label>Priority
+        <select name="priority">
+          <option value="">Any priority</option>
+          {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      <label class="mine"><input type="checkbox" name="mine" value="1"{{if .Filter.Mine}} checked{{end}}> My tickets</label>
+      <button type="submit">Apply</button>
+    </form>
+    {{if .Board}}{{template "board" .}}{{else}}{{template "rows" .}}{{end}}
   </div>
 </main>
 </body>

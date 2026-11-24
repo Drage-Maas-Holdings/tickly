@@ -35,3 +35,12 @@ Feature: The staff web screen
     When I open the screen
     And I search for "TKT-0001"
     Then I see the "Printer jams" ticket page
+
+  Scenario: The board
+    Given "Printer jams" (Hardware) triaged, "Cannot sign in" (Access) assigned and "Old laptop" (Hardware) closed
+    When I switch to Board and pick team Field support
+    Then "Printer jams" is in the Triaged column and the other two do not show
+    When I reload
+    Then the board and the filter are still there
+    When I click "Printer jams"
+    Then its ticket page opens
