@@ -11,6 +11,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532  # distroless "nonroot"; kubelet cannot verify a user given by name
         seccompProfile:
           type: RuntimeDefault
       containers:
