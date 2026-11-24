@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+spec:
+  # One pod, like the API, to keep runner's memory use down. The screen holds no state, so a
+  # replacement pod can start beside the old one.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532   # distroless's nonroot, by number, as the Dockerfile also says
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: web  # the overlay sets the registry, name and tag
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LISTEN
+              value: ":8080"
+            # The API's Service, inside the namespace.
+            - name: API_URL
+              value: http://api
+            # The screen acts as one staff user, because there is no sign-in yet.
+            - name: STAFF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: api-tokens
+                  key: staff-token
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

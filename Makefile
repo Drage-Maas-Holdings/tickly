@@ -7,9 +7,10 @@ export
 OUT ?= .
 NAMESPACE := tickly
 IMAGE := localhost:5000/tickly-api:dev
+IMAGE_WEB := localhost:5000/tickly-web:dev
 API_URL := https://runner.tail9f6fa3.ts.net:$(DEV_PORT)
 
-.PHONY: test test-backend test-app test-web lint vuln features image deploy dev run apk check-stack test-e2e
+.PHONY: test test-backend test-app test-web lint vuln features image deploy dev dev-api dev-staff run apk check-stack test-e2e
 
 test: test-backend test-app test-web
 
@@ -42,12 +43,15 @@ features:
 	cd app && flutter pub get && dart run build_runner build --delete-conflicting-outputs
 	if [ "$(OUT)" != "." ]; then cp app/test/*_test.dart $(OUT)/app/test/ && mkdir -p $(OUT)/app/test/step && cp -n app/test/step/*.dart $(OUT)/app/test/step/; fi
 
-# Build the API image and push it to the registry on runner, where k3s pulls it from.
+# Build the API and staff web screen images and push them to the registry on runner, where k3s
+# pulls them from.
 image:
 	docker build -t $(IMAGE) backend
 	docker push $(IMAGE)
+	docker build -t $(IMAGE_WEB) web
+	docker push $(IMAGE_WEB)
 
-# Apply the manifests to runner's k3s and roll the API onto the newest image. The Secret
+# Apply the manifests to runner's k3s and roll both workloads onto their newest image. The Secret
 # comes from .env, because git holds no token. The namespace goes first, because the Secret
 # needs it.
 deploy:
@@ -56,13 +60,20 @@ deploy:
 	kubectl apply -f deploy/k8s/dev/namespace.yaml
 	@kubectl -n $(NAMESPACE) create secret generic api-tokens --from-literal=requester-token=$(REQUESTER_TOKEN) --from-literal=staff-token=$(STAFF_TOKEN) --dry-run=client -o yaml | kubectl apply -f -
 	kubectl apply -k deploy/k8s/dev
-	kubectl -n $(NAMESPACE) rollout restart deployment/api
+	kubectl -n $(NAMESPACE) rollout restart deployment/api deployment/web
 	kubectl -n $(NAMESPACE) rollout status deployment/api --timeout=120s
+	kubectl -n $(NAMESPACE) rollout status deployment/web --timeout=120s
 
-# Serve the API from k3s over tailnet HTTPS until Ctrl-C. Start it again after `make deploy`,
-# because a port-forward ends when its pod does.
+# Serve the API and the staff web screen from k3s over tailnet HTTPS until Ctrl-C. Start it again
+# after `make deploy`, because a port-forward ends when its pod does.
 dev:
+	$(MAKE) -j2 dev-api dev-staff
+
+dev-api:
 	dev-https $(DEV_PORT) -- kubectl -n $(NAMESPACE) port-forward service/api $(DEV_PORT):80
+
+dev-staff:
+	dev-https $(STAFF_DEV_PORT) -- kubectl -n $(NAMESPACE) port-forward service/web $(STAFF_DEV_PORT):80
 
 # Run the app on the connected phone with hot reload. The phone needs Tailscale on. The
 # requester token comes from .env, because the API refuses requests without it.

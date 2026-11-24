@@ -6,7 +6,7 @@ Tickly is a helpdesk ticketing system. A requester submits tickets from the Andr
 
 - `app/` is the Flutter app. It talks to the API only through `ApiClient` (`app/lib/api.dart`), which sends the requester token as `Authorization: Bearer` on every request. The token and the API address come from `--dart-define` (`API_TOKEN`, `API_BASE_URL`), which `make run` and `make apk` fill from `.env`.
 - `backend/` is the Go API. `internal/api` holds the routes and the token check. `internal/store` holds the domain types, the move rules and the `Store` interface, with a SQLite adapter for the server and a memory adapter for the handler tests.
-- `web/` is the staff web screen, a Go module of its own (`tickly/web`, standard library only) that renders HTML with htmx 2.0.11, vendored in `internal/screen/static/`. `internal/screen` holds the handlers, the templates and the `API` interface it calls; `internal/apiclient` fills that interface over HTTP with `STAFF_TOKEN`, and the tests fill it with an in-memory fake. Being a separate module, it cannot import the API's store, so the API stays the only thing that touches the database. The browser never sees `STAFF_TOKEN`.
+- `web/` is the staff web screen, a Go module of its own (`tickly/web`, standard library only) that renders HTML with htmx 2.0.11, vendored in `internal/screen/static/`. `internal/screen` holds the handlers, the templates and the `API` interface it calls; `internal/apiclient` fills that interface over HTTP with `STAFF_TOKEN`, and the tests fill it with an in-memory fake. Being a separate module, it cannot import the API's store, so the API stays the only thing that touches the database. The browser never sees `STAFF_TOKEN`. Its image is `web/Dockerfile`, a static binary on distroless as user 65532, which `make image` pushes to `localhost:5000/tickly-web:dev`.
 
 ## Callers and tokens
 
@@ -66,7 +66,7 @@ The screen has no sign-in and is reachable only over the tailnet. "Me" is the st
 | `GET /tickets/{id}` | The ticket page, with a button for the next allowed move only |
 | `POST /tickets/{id}/moves` | Makes that move and redraws the ticket, or shows the API's reason |
 
-In k3s it is the `web` Deployment and Service beside the API, calling `http://api`. `make dev` serves it on its own port from `dev-port` (`STAFF_DEV_PORT`) beside the API's 8114.
+In k3s it is the `web` Deployment and Service beside the API, calling `http://api`, and it reads `STAFF_TOKEN` from the same `api-tokens` Secret. `deploy/k8s/base/` holds both workloads as plain Kubernetes, each with its own `app.kubernetes.io/name` label and selector; `deploy/k8s/dev/` adds runner's namespace and images. `make dev` serves the screen on its own port from `dev-port` (`STAFF_DEV_PORT`, 8116) beside the API's 8114.
 
 ## Tests
 
