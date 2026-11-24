@@ -8,6 +8,20 @@ import './step/the_api_has_no_tickets.dart';
 import './step/the_app_starts.dart';
 import './step/i_submit_in_with_priority.dart';
 import './step/i_see_text.dart';
+import './step/i_start_a_new_ticket.dart';
+import './step/i_see_the_subject_and_description_fields.dart';
+import './step/i_enter_and_press_next.dart';
+import './step/i_see_the_category_and_priority_fields.dart';
+import './step/i_pick_and_and_press_next.dart';
+import './step/i_see_and_in_the_summary.dart';
+import './step/i_see_a_button.dart';
+import './step/next_is_disabled.dart';
+import './step/i_enter.dart';
+import './step/next_is_enabled.dart';
+import './step/i_press.dart';
+import './step/i_pick.dart';
+import './step/i_am_on_the_summary_for.dart';
+import './step/i_see_in_the_subject_field.dart';
 import './step/the_api_has_in_and_in.dart';
 import './step/the_api_has_submitted_and_triaged_at.dart';
 import './step/i_open.dart';
@@ -24,7 +38,6 @@ import './step/the_api_cannot_be_reached.dart';
 import './step/the_api_has_assigned_to.dart';
 import './step/the_api_has_resolved_with.dart';
 import './step/the_api_has_resolved.dart';
-import './step/i_press.dart';
 import './step/i_confirm_the_close.dart';
 import './step/i_cancel_the_close.dart';
 import './step/the_api_has_in.dart';
@@ -37,6 +50,40 @@ void main() {
       await theAppStarts(tester);
       await iSubmitInWithPriority(tester, 'Printer jams', 'Hardware', 'High');
       await iSeeText(tester, 'TKT-0001');
+    });
+    testWidgets('''The wizard asks for the ticket in three steps''', (
+      tester,
+    ) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iStartANewTicket(tester);
+      await iSeeTheSubjectAndDescriptionFields(tester);
+      await iEnterAndPressNext(tester, 'Printer jams');
+      await iSeeTheCategoryAndPriorityFields(tester);
+      await iPickAndAndPressNext(tester, 'Hardware', 'High');
+      await iSeeAndInTheSummary(tester, 'Printer jams', 'Hardware', 'High');
+      await iSeeAButton(tester, 'Send');
+    });
+    testWidgets('''Next waits for the required fields''', (tester) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iStartANewTicket(tester);
+      await nextIsDisabled(tester);
+      await iEnter(tester, 'Printer jams');
+      await nextIsEnabled(tester);
+      await iPress(tester, 'Next');
+      await iPick(tester, 'Hardware');
+      await nextIsDisabled(tester);
+      await iPick(tester, 'High');
+      await nextIsEnabled(tester);
+    });
+    testWidgets('''Back keeps what I entered''', (tester) async {
+      await iAmOnTheSummaryFor(tester, 'Printer jams');
+      await iPress(tester, 'Back');
+      await iPress(tester, 'Back');
+      await iSeeInTheSubjectField(tester, 'Printer jams');
+      await iPress(tester, 'Back');
+      await iSeeText(tester, 'Tickets');
     });
     testWidgets('''The list shows my tickets''', (tester) async {
       await theApiHasInAndIn(
@@ -84,6 +131,7 @@ void main() {
       );
       await theAppStarts(tester);
       await iSubmitATicket(tester);
+      await iSeeAndInTheSummary(tester, 'Printer jams', 'Hardware', 'High');
       await iSeeText(
         tester,
         'Unprocessable Content: the subject must be 1 to 200 characters',

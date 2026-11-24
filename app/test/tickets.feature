@@ -6,6 +6,38 @@ Feature: Tickets
     And I submit {'Printer jams'} in {'Hardware'} with priority {'High'}
     Then I see {'TKT-0001'} text
 
+  Scenario: The wizard asks for the ticket in three steps
+    Given the API has no tickets
+    When the app starts
+    And I start a new ticket
+    Then I see the subject and description fields
+    When I enter {'Printer jams'} and press Next
+    Then I see the category and priority fields
+    When I pick {'Hardware'} and {'High'} and press Next
+    Then I see {'Printer jams'}, {'Hardware'} and {'High'} in the summary
+    And I see a {'Send'} button
+
+  Scenario: Next waits for the required fields
+    Given the API has no tickets
+    When the app starts
+    And I start a new ticket
+    Then Next is disabled
+    When I enter {'Printer jams'}
+    Then Next is enabled
+    When I press {'Next'}
+    And I pick {'Hardware'}
+    Then Next is disabled
+    When I pick {'High'}
+    Then Next is enabled
+
+  Scenario: Back keeps what I entered
+    Given I am on the summary for {'Printer jams'}
+    When I press {'Back'}
+    And I press {'Back'}
+    Then I see {'Printer jams'} in the Subject field
+    When I press {'Back'}
+    Then I see {'Tickets'} text
+
   Scenario: The list shows my tickets
     Given the API has {'Printer jams'} in {'Triaged'} and {'Cannot sign in'} in {'Assigned'}
     When the app starts
@@ -36,7 +68,8 @@ Feature: Tickets
     Given the API refuses tickets with 422 {'Unprocessable Content'} and {'the subject must be 1 to 200 characters'}
     When the app starts
     And I submit a ticket
-    Then I see {'Unprocessable Content: the subject must be 1 to 200 characters'} text
+    Then I see {'Printer jams'}, {'Hardware'} and {'High'} in the summary
+    And I see {'Unprocessable Content: the subject must be 1 to 200 characters'} text
 
   Scenario: An unreachable API shows an error and a retry button
     Given the API cannot be reached

@@ -17,7 +17,8 @@ Future<void> iSubmitInWithPriority(
   await tapSend(tester);
 }
 
-/// Opens the form if it is not open and fills in its fields.
+/// Opens the form if it is not open, fills in its fields and steps through the
+/// wizard to the summary.
 Future<void> fillTicketForm(
   WidgetTester tester, {
   required String subject,
@@ -33,8 +34,15 @@ Future<void> fillTicketForm(
     find.byKey(const Key('description-field')),
     'Paper jams on every page',
   );
+  await _next(tester);
   await _select(tester, const Key('category-field'), category);
   await _select(tester, const Key('priority-field'), priority);
+  await _next(tester);
+}
+
+Future<void> _next(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('next-button')));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _select(WidgetTester tester, Key key, String label) async {
