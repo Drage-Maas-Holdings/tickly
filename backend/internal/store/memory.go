@@ -101,31 +101,17 @@ func (m *Memory) Ping(_ context.Context) error { return nil }
 
 // AssignTicket moves a triaged ticket to assigned.
 func (m *Memory) AssignTicket(_ context.Context, id, staffID int64) (Ticket, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for i := range m.tickets {
-		ticket := m.tickets[i]
-		if ticket.ID != id {
-			continue
-		}
-		if !knownStaff[staffID] {
-			return Ticket{}, ErrUnknownStaff
-		}
-		if err := CheckMove(ticket.Status, StatusAssigned, ""); err != nil {
-			return Ticket{}, err
-		}
-		ticket.Status = StatusAssigned
-		ticket.Assignee = staffID
-		ticket.Events = append(ticket.Events, Event{Status: StatusAssigned, At: m.now()})
-		m.tickets[i] = ticket
-		ticket.Events = append([]Event(nil), ticket.Events...)
-		return ticket, nil
-	}
-	return Ticket{}, ErrNotFound
+	return m.move(id, StatusAssigned, "", true, staffID)
 }
 
 // MoveTicket moves a ticket one step forward.
 func (m *Memory) MoveTicket(_ context.Context, id int64, to Status, note string) (Ticket, error) {
+	return m.move(id, to, note, false, 0)
+}
+
+// move is the one move of a ticket, under the mutex. With assign set, it also names staffID
+// as the assignee. Without it, a move to assigned is refused.
+func (m *Memory) move(id int64, to Status, note string, assign bool, staffID int64) (Ticket, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.tickets {
@@ -133,13 +119,20 @@ func (m *Memory) MoveTicket(_ context.Context, id int64, to Status, note string)
 		if ticket.ID != id {
 			continue
 		}
-		if to == StatusAssigned {
+		if assign {
+			if !knownStaff[staffID] {
+				return Ticket{}, ErrUnknownStaff
+			}
+		} else if to == StatusAssigned {
 			return Ticket{}, ErrMoveNotAllowed
 		}
 		if err := CheckMove(ticket.Status, to, note); err != nil {
 			return Ticket{}, err
 		}
 		ticket.Status = to
+		if assign {
+			ticket.Assignee = staffID
+		}
 		if to == StatusResolved {
 			ticket.ResolutionNote = note
 		}

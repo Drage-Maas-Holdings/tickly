@@ -280,6 +280,18 @@ func (s *SQLite) Ping(ctx context.Context) error {
 // AssignTicket moves a triaged ticket to assigned, naming the staff user, in one
 // transaction.
 func (s *SQLite) AssignTicket(ctx context.Context, id, staffID int64) (Ticket, error) {
+	return s.move(ctx, id, StatusAssigned, "", true, staffID)
+}
+
+// MoveTicket moves a ticket one step forward, recording the event in the same transaction.
+// The update checks the status it read, so of two moves at the same moment only one wins.
+func (s *SQLite) MoveTicket(ctx context.Context, id int64, to Status, note string) (Ticket, error) {
+	return s.move(ctx, id, to, note, false, 0)
+}
+
+// move is the one move of a ticket. With assign set, it also names staffID as the assignee.
+// Without it, a move to assigned is refused, so assigning always names a staff user.
+func (s *SQLite) move(ctx context.Context, id int64, to Status, note string, assign bool, staffID int64) (Ticket, error) {
 	var ticket Ticket
 	err := inTx(ctx, s.write, func(tx *sql.Tx) error {
 		var from Status
@@ -290,73 +302,32 @@ func (s *SQLite) AssignTicket(ctx context.Context, id, staffID int64) (Ticket, e
 		if err != nil {
 			return err
 		}
-		var known int
-		err = tx.QueryRowContext(ctx, "SELECT 1 FROM staff_users WHERE id = ?", staffID).Scan(&known)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrUnknownStaff
-		}
-		if err != nil {
-			return err
-		}
-		if err := CheckMove(from, StatusAssigned, ""); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx,
-			"UPDATE tickets SET status = ?, assignee_id = ? WHERE id = ? AND status = ?",
-			string(StatusAssigned), staffID, id, string(from))
-		if err != nil {
-			return err
-		}
-		changed, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if changed == 0 {
-			return ErrMoveNotAllowed
-		}
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO ticket_events (ticket_id, status, at) VALUES (?, ?, ?)",
-			id, string(StatusAssigned), s.now().Format(time.RFC3339Nano),
-		); err != nil {
-			return err
-		}
-		ticket, err = scanTicket(tx.QueryRowContext(ctx, ticketColumns+` WHERE t.id = ?`, id))
-		if err != nil {
-			return err
-		}
-		ticket.Events, err = eventsOf(ctx, tx, id)
-		return err
-	})
-	if err != nil {
-		return Ticket{}, err
-	}
-	return ticket, nil
-}
-
-// MoveTicket moves a ticket one step forward, recording the event in the same transaction.
-// The update checks the status it read, so of two moves at the same moment only one wins.
-func (s *SQLite) MoveTicket(ctx context.Context, id int64, to Status, note string) (Ticket, error) {
-	var ticket Ticket
-	err := inTx(ctx, s.write, func(tx *sql.Tx) error {
-		var from Status
-		if err := tx.QueryRowContext(ctx, "SELECT status FROM tickets WHERE id = ?", id).Scan(&from); errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		if to == StatusAssigned {
+		if assign {
+			var known int
+			err = tx.QueryRowContext(ctx, "SELECT 1 FROM staff_users WHERE id = ?", staffID).Scan(&known)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrUnknownStaff
+			}
+			if err != nil {
+				return err
+			}
+		} else if to == StatusAssigned {
 			return ErrMoveNotAllowed
 		}
 		if err := CheckMove(from, to, note); err != nil {
 			return err
 		}
-		var err error
 		var res sql.Result
-		if to == StatusResolved {
+		switch {
+		case assign:
+			res, err = tx.ExecContext(ctx,
+				"UPDATE tickets SET status = ?, assignee_id = ? WHERE id = ? AND status = ?",
+				string(to), staffID, id, string(from))
+		case to == StatusResolved:
 			res, err = tx.ExecContext(ctx,
 				"UPDATE tickets SET status = ?, resolution_note = ? WHERE id = ? AND status = ?",
 				string(to), note, id, string(from))
-		} else {
+		default:
 			res, err = tx.ExecContext(ctx,
 				"UPDATE tickets SET status = ? WHERE id = ? AND status = ?",
 				string(to), id, string(from))
