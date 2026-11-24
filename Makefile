@@ -44,7 +44,7 @@ deploy:
 	@test -n "$(REQUESTER_TOKEN)" || { echo "REQUESTER_TOKEN is empty in .env" >&2; exit 1; }
 	@test -n "$(STAFF_TOKEN)" || { echo "STAFF_TOKEN is empty in .env" >&2; exit 1; }
 	kubectl apply -f deploy/k8s/dev/namespace.yaml
-	kubectl -n $(NAMESPACE) create secret generic api-tokens --from-literal=requester-token=$(REQUESTER_TOKEN) --from-literal=staff-token=$(STAFF_TOKEN) --dry-run=client -o yaml | kubectl apply -f -
+	@kubectl -n $(NAMESPACE) create secret generic api-tokens --from-literal=requester-token=$(REQUESTER_TOKEN) --from-literal=staff-token=$(STAFF_TOKEN) --dry-run=client -o yaml | kubectl apply -f -
 	kubectl apply -k deploy/k8s/dev
 	kubectl -n $(NAMESPACE) rollout restart deployment/api
 	kubectl -n $(NAMESPACE) rollout status deployment/api --timeout=120s
@@ -57,11 +57,11 @@ dev:
 # Run the app on the connected phone with hot reload. The phone needs Tailscale on. The
 # requester token comes from .env, because the API refuses requests without it.
 run:
-	cd app && flutter run --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
+	@cd app && flutter run --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 # A debug APK pointed at the dev API, in app/build/app/outputs/flutter-apk/.
 apk:
-	cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
+	@cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 check-stack:
 	python3 -I $(HOME)/.claude/skills/mobile-stack/scripts/check_project.py .

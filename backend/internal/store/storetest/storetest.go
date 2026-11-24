@@ -327,6 +327,22 @@ func Run(t *testing.T, fresh func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("tickets are listed newest first", func(t *testing.T) {
+		s := fresh(t)
+		for _, subject := range []string{"Printer jams", "Cannot sign in"} {
+			if _, err := s.CreateTicket(ctx, 1, ticketIn(t, subject, "hardware", "high")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tickets, err := s.ListTickets(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tickets) != 2 || tickets[0].Subject != "Cannot sign in" || tickets[1].Subject != "Printer jams" {
+			t.Fatalf("tickets are %+v, want Cannot sign in then Printer jams", tickets)
+		}
+	})
+
 	t.Run("a store answers ping", func(t *testing.T) {
 		if err := fresh(t).Ping(ctx); err != nil {
 			t.Fatal(err)

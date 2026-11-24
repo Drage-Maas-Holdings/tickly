@@ -398,3 +398,13 @@ func TestRequesterRoutesNeedAToken(t *testing.T) {
 		}
 	}
 }
+
+func TestStaffTokenIsRefusedOnRequesterRoutes(t *testing.T) {
+	rec := callAs(t, newServer(), tokenS, "GET", "/v1/tickets", "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status %d, want 403", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type %q", got)
+	}
+}
