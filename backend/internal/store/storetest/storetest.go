@@ -198,6 +198,24 @@ func Run(t *testing.T, fresh func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("moving a ticket to assigned is refused", func(t *testing.T) {
+		s := fresh(t)
+		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveTicket(ctx, made.ID, store.StatusAssigned, ""); !errors.Is(err, store.ErrMoveNotAllowed) {
+			t.Errorf("moving to assigned gave %v, want ErrMoveNotAllowed", err)
+		}
+		got, err := s.GetTicket(ctx, 1, made.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != store.StatusTriaged || len(got.Events) != 2 || got.Assignee != 0 {
+			t.Errorf("after a refused move the ticket is %q with %d events and assignee %d, want triaged with 2 and 0", got.Status, len(got.Events), got.Assignee)
+		}
+	})
+
 	t.Run("only one of two simultaneous moves succeeds", func(t *testing.T) {
 		s := fresh(t)
 		made, err := s.CreateTicket(ctx, 1, ticketIn(t, "Printer jams", "hardware", "high"))
