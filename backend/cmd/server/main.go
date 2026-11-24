@@ -28,8 +28,18 @@ func run(log *slog.Logger) error {
 	if listen == "" {
 		listen = ":8080"
 	}
-	// The memory store until the project chooses a database (AGENTS.md, "Storage").
-	s := store.NewMemory()
+	// SQLite in WAL mode, on the volume the Deployment mounts at /data (AGENTS.md, "Storage").
+	path := os.Getenv("DATABASE_PATH")
+	if path == "" {
+		return errors.New("DATABASE_PATH is not set; it names the SQLite file, such as /data/tickly.db")
+	}
+	opening, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := store.NewSQLite(opening, path)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
 
 	server := &http.Server{
 		Addr:              listen,

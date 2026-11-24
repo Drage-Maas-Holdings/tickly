@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Memory keeps items in memory. The handler tests use it, and the development deploy
-// serves from it until the project chooses a database. A restarted pod starts empty.
+// Memory keeps items in memory. The handler tests use it, and it is the reference the
+// contract suite checks SQLite against. The server never uses it.
 type Memory struct {
 	mu     sync.Mutex
 	items  []Item

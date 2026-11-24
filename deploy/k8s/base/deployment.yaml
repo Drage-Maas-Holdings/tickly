@@ -3,7 +3,11 @@ kind: Deployment
 metadata:
   name: api
 spec:
+  # One pod, because the SQLite file has one writer. Recreate stops the old pod before the
+  # new one starts, so two pods never hold the volume or the file at once.
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels: {}
   template:
@@ -11,7 +15,9 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65532  # distroless "nonroot"; kubelet cannot verify a user given by name
+        runAsUser: 65532   # distroless's nonroot, by number, as the Dockerfile also says
+        runAsGroup: 65532
+        fsGroup: 65532     # so the pod can write the volume
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -23,6 +29,11 @@ spec:
           env:
             - name: LISTEN
               value: ":8080"
+            - name: DATABASE_PATH
+              value: /data/tickly.db
+          volumeMounts:
+            - name: data
+              mountPath: /data
           readinessProbe:
             httpGet:
               path: /healthz
@@ -44,3 +55,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: api-data

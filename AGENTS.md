@@ -1,6 +1,6 @@
 # AGENTS.md
 
-tickly is a Mobile stack project: an Android app in Flutter and a Go API that runs on Kubernetes, made with the `mobile-stack` skill on 24 November 2026. The stack's decisions are in the "Mobile stack" section of `~/Code/configs/prompts/default-stack.md`, and the setup and traps in `~/.claude/skills/mobile-stack/reference/stack-setup.md`. Read both before a change that is more than a few lines.
+tickly is a Mobile stack project: an Android app in Flutter and a Go API that runs on Kubernetes, made with the `mobile-stack` skill on 2026-11-24. The stack's decisions are in the "Mobile stack" section of `~/Code/configs/prompts/default-stack.md`, and the setup and traps in `~/.claude/skills/mobile-stack/reference/stack-setup.md`. Read both before a change that is more than a few lines.
 
 ## Versions
 
@@ -13,7 +13,8 @@ tickly is a Mobile stack project: an Android app in Flutter and a Go API that ru
 - **The app is Android only.** `app/` has no ios, linux, web, macos or windows folder.
 - **Material comes from `material_ui`.** Import `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated since Flutter 3.47.
 - **The app talks to the API through `ApiClient` only** (`app/lib/api.dart`). Widgets never build URLs. The address comes from `API_BASE_URL` through `--dart-define`, and it is always https.
-- **Storage stays behind `Store`** (`backend/internal/store/store.go`). Handlers call `Store` methods. Only files in `internal/store/` import a database driver, and only `cmd/server/main.go` picks an adapter. The project has no database yet, so the memory adapter serves and a restarted pod starts empty.
+- **Storage stays behind `Store`** (`backend/internal/store/store.go`). Handlers call `Store` methods. Only files in `internal/store/` import a database driver, and only `cmd/server/main.go` picks an adapter.
+- **The database is SQLite in WAL mode** (`internal/store/sqlite.go`, modernc.org/sqlite), in one file on the `api-data` volume. Change the schema only by adding the next `internal/store/migrations/NNNN_name.sql`, and never edit one that has run. Keep write transactions short. Keep one replica and the `Recreate` strategy. The memory adapter is the reference the handler tests use, so a new `Store` method goes in both. The rules are under "SQLite in WAL mode" in `~/.claude/skills/mobile-stack/reference/stack-setup.md`.
 - **Every `Store` method has a contract test** in `internal/store/storetest/`, and every adapter has a test that calls `storetest.Run`.
 - **Every API error is problem details** (`application/problem+json`), through `writeProblem`. A store failure logs the cause and tells the caller nothing about it.
 - **Routes live under `/v1/`**, on `net/http`'s `ServeMux` with method patterns, and each has a test in `internal/api/api_test.go`. `/healthz` is for the Kubernetes probes.

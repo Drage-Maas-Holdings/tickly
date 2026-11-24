@@ -1,3 +1,7 @@
 .env
 # Flutter writes its own app/.gitignore for the build output and tool folders.
 backend/server
+# A SQLite file from running the server outside k3s.
+*.db
+*.db-shm
+*.db-wal

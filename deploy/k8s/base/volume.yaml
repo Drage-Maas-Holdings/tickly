@@ -1,0 +1,12 @@
+# The SQLite file's volume. It names no storage class, so the cluster's default provides
+# it: local-path on runner's k3s, a disk on a hosted cluster. Never use network storage
+# such as NFS, because WAL needs file locks and shared memory that it does not keep.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: api-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
