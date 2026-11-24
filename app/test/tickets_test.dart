@@ -21,6 +21,14 @@ import './step/i_see_an_event.dart';
 import './step/the_api_refuses_tickets_with422_and.dart';
 import './step/i_submit_a_ticket.dart';
 import './step/the_api_cannot_be_reached.dart';
+import './step/the_api_has_assigned_to.dart';
+import './step/the_api_has_resolved_with.dart';
+import './step/the_api_has_resolved.dart';
+import './step/i_press.dart';
+import './step/i_confirm_the_close.dart';
+import './step/i_cancel_the_close.dart';
+import './step/the_api_has_in.dart';
+import './step/i_see_no_button.dart';
 
 void main() {
   group('''Tickets''', () {
@@ -87,6 +95,50 @@ void main() {
       await theApiCannotBeReached(tester);
       await theAppStarts(tester);
       await iSeeText(tester, 'Retry');
+    });
+    testWidgets('''An assigned ticket shows its assignee''', (tester) async {
+      await theApiHasAssignedTo(tester, 'Printer jams', 'Demo staff');
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iSeeText(tester, 'Assigned to Demo staff');
+    });
+    testWidgets('''A resolved ticket shows its resolution note''', (
+      tester,
+    ) async {
+      await theApiHasResolvedWith(
+        tester,
+        'Printer jams',
+        'Replaced the fuser.',
+      );
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iSeeText(tester, 'Resolution');
+      await iSeeText(tester, 'Replaced the fuser.');
+    });
+    testWidgets('''Closing a resolved ticket''', (tester) async {
+      await theApiHasResolved(tester, 'Printer jams');
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iPress(tester, 'Close');
+      await iConfirmTheClose(tester);
+      await iSeeAsItsStatus(tester, 'Closed');
+      await iSeeInTheTimeline(tester, 'Closed');
+    });
+    testWidgets('''Cancelling the close keeps the ticket resolved''', (
+      tester,
+    ) async {
+      await theApiHasResolved(tester, 'Printer jams');
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iPress(tester, 'Close');
+      await iCancelTheClose(tester);
+      await iSeeAsItsStatus(tester, 'Resolved');
+    });
+    testWidgets('''An open ticket cannot be closed''', (tester) async {
+      await theApiHasIn(tester, 'Printer jams', 'In progress');
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iSeeNoButton(tester, 'Close');
     });
   });
 }

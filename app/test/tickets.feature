@@ -42,3 +42,39 @@ Feature: Tickets
     Given the API cannot be reached
     When the app starts
     Then I see {'Retry'} text
+
+  Scenario: An assigned ticket shows its assignee
+    Given the API has {'Printer jams'} assigned to {'Demo staff'}
+    And the app starts
+    When I open {'Printer jams'}
+    Then I see {'Assigned to Demo staff'} text
+
+  Scenario: A resolved ticket shows its resolution note
+    Given the API has {'Printer jams'} resolved with {'Replaced the fuser.'}
+    And the app starts
+    When I open {'Printer jams'}
+    Then I see {'Resolution'} text
+    And I see {'Replaced the fuser.'} text
+
+  Scenario: Closing a resolved ticket
+    Given the API has {'Printer jams'} resolved
+    And the app starts
+    When I open {'Printer jams'}
+    And I press {'Close'}
+    And I confirm the close
+    Then I see {'Closed'} as its status
+    And I see {'Closed'} in the timeline
+
+  Scenario: Cancelling the close keeps the ticket resolved
+    Given the API has {'Printer jams'} resolved
+    And the app starts
+    When I open {'Printer jams'}
+    And I press {'Close'}
+    And I cancel the close
+    Then I see {'Resolved'} as its status
+
+  Scenario: An open ticket cannot be closed
+    Given the API has {'Printer jams'} in {'In progress'}
+    And the app starts
+    When I open {'Printer jams'}
+    Then I see no {'Close'} button

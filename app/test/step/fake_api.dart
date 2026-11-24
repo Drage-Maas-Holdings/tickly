@@ -59,7 +59,13 @@ class FakeTicketsApi {
   }
 
   /// Adds a ticket in this status, with the events the API's history would hold.
-  void addTicket(String subject, String status, {String? at}) {
+  void addTicket(
+    String subject,
+    String status, {
+    String? at,
+    String? assignee,
+    String? resolutionNote,
+  }) {
     final time = at ?? _at;
     final id = _tickets.length + 1;
     _tickets.add({
@@ -72,6 +78,8 @@ class FakeTicketsApi {
       'status': status,
       'team': 'Field support',
       'created_at': time,
+      if (assignee != null) 'assignee_name': assignee,
+      if (resolutionNote != null) 'resolution_note': resolutionNote,
       'events': [
         for (final each in _statusesUpTo(status)) {'status': each, 'at': time},
       ],
@@ -105,6 +113,9 @@ class FakeTicketsApi {
           refusal,
           headers: {'content-type': 'application/problem+json'},
         );
+      }
+      if (request.url.pathSegments.last == 'close') {
+        return _close(request.url);
       }
       return _create(request);
     }
@@ -159,9 +170,37 @@ class FakeTicketsApi {
     return http.Response(jsonEncode(ticket), 201);
   }
 
+  http.Response _close(Uri url) {
+    final id = _idIn(url);
+    for (final ticket in _tickets) {
+      if (ticket['id'] != id) continue;
+      if (ticket['status'] != 'resolved') {
+        return http.Response(
+          jsonEncode({
+            'title': 'Conflict',
+            'status': 409,
+            'detail': 'only a resolved ticket can be closed',
+          }),
+          409,
+        );
+      }
+      ticket['status'] = 'closed';
+      (ticket['events']! as List<Object?>).add({'status': 'closed', 'at': _at});
+      return http.Response(jsonEncode(ticket), 200);
+    }
+    return http.Response(
+      jsonEncode({
+        'title': 'Not Found',
+        'status': 404,
+        'detail': 'no ticket with that id',
+      }),
+      404,
+    );
+  }
+
   int? _idIn(Uri url) {
     final segments = url.pathSegments;
-    if (segments.length != 3) return null;
+    if (segments.length != 3 && segments.length != 4) return null;
     return int.tryParse(segments[2]);
   }
 }

@@ -61,6 +61,42 @@ class _TicketPageState extends State<TicketPage> {
     }
   }
 
+  Future<void> _confirmClose() async {
+    final ticket = _ticket;
+    if (ticket == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Close ${ticket.reference}?'),
+        content: const Text('You cannot reopen it.'),
+        actions: [
+          TextButton(
+            key: const Key('cancel-close'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm-close'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final closed = await widget.api.closeTicket(widget.id);
+      if (mounted) {
+        setState(() {
+          _ticket = closed;
+          _error = null;
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ticket = _ticket;
@@ -103,6 +139,11 @@ class _TicketPageState extends State<TicketPage> {
           ),
         ),
         ListTile(title: const Text('Team'), trailing: Text(ticket.team)),
+        if (ticket.assigneeName != null)
+          ListTile(
+            key: const Key('ticket-assignee'),
+            title: Text('Assigned to ${ticket.assigneeName}'),
+          ),
         ListTile(
           title: const Text('Priority'),
           trailing: Text(priorityNames[ticket.priority] ?? ticket.priority),
@@ -115,6 +156,21 @@ class _TicketPageState extends State<TicketPage> {
           title: const Text('Description'),
           subtitle: Text(ticket.description),
         ),
+        if (ticket.resolutionNote case final note? when note.isNotEmpty)
+          ListTile(
+            key: const Key('ticket-resolution'),
+            title: const Text('Resolution'),
+            subtitle: Text(note),
+          ),
+        if (ticket.status == 'resolved')
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: FilledButton(
+              key: const Key('close-ticket'),
+              onPressed: _confirmClose,
+              child: const Text('Close'),
+            ),
+          ),
         const Divider(),
         Column(
           key: const Key('timeline'),

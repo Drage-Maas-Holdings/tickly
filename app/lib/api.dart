@@ -72,6 +72,8 @@ class Ticket {
     required this.status,
     required this.team,
     required this.events,
+    this.assigneeName,
+    this.resolutionNote,
   });
 
   factory Ticket.fromJson(Map<String, Object?> json) => Ticket(
@@ -87,6 +89,8 @@ class Ticket {
       for (final event in json['events'] as List<Object?>? ?? const [])
         TicketEvent.fromJson(event! as Map<String, Object?>),
     ],
+    assigneeName: json['assignee_name'] as String?,
+    resolutionNote: json['resolution_note'] as String?,
   );
 
   final int id;
@@ -98,6 +102,8 @@ class Ticket {
   final String status;
   final String team;
   final List<TicketEvent> events;
+  final String? assigneeName;
+  final String? resolutionNote;
 }
 
 /// An error answer from the API, read from its RFC 9457 problem details, or a request that
@@ -162,6 +168,16 @@ class ApiClient {
         }),
       ),
       json: true,
+    );
+    return Ticket.fromJson(body! as Map<String, Object?>);
+  }
+
+  Future<Ticket> closeTicket(int id) async {
+    final body = await _send(
+      (headers) => _client.post(
+        baseUrl.resolve('/v1/tickets/$id/close'),
+        headers: headers,
+      ),
     );
     return Ticket.fromJson(body! as Map<String, Object?>);
   }
