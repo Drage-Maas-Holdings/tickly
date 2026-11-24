@@ -15,6 +15,50 @@
 </header>
 {{end}}
 
+{{define "badge"}}<span id="badge"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .New}}<a href="/">{{.New}} new</a>{{end}}</span>{{end}}
+
+{{define "banner"}}<div id="banner"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .Text}}<p class="banner" role="alert">{{.Text}}</p>{{end}}</div>{{end}}
+
+{{define "view"}}
+  <div id="view" hx-get="{{.PollURL}}" hx-trigger="every 10s" hx-target="#view" hx-select="#view" hx-swap="outerHTML">
+    {{if .Message}}<p class="message" role="status">{{.Message}}</p>{{end}}
+    <nav class="views" aria-label="Views">
+      <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if not .Board}} aria-current="page"{{end}}>List</a>
+      <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if .Board}} aria-current="page"{{end}}>Board</a>
+    </nav>
+    <form class="filters" method="get" action="/"
+          hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true">
+      {{if .Board}}<input type="hidden" name="view" value="board">{{end}}
+      {{if .Since}}<input type="hidden" name="since" value="{{.Since}}">{{end}}
+      <label>Team
+        <select name="team">
+          <option value="">All teams</option>
+          {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
+      {{if not .Board}}<label>Status
+        <select name="status">
+          <option value="">Any status</option>
+          {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>{{end}}
+      <label>Priority
+        <select name="priority">
+          <option value="">Any priority</option>
+          {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      <label class="mine"><input type="checkbox" name="mine" value="1"{{if .Filter.Mine}} checked{{end}}> My tickets</label>
+      <button type="submit">Apply</button>
+    </form>
+    {{if not .Down}}{{if .Board}}{{template "board" .}}{{else}}{{template "rows" .}}{{end}}{{end}}
+  </div>
+{{end}}
+
+{{define "rowsResponse"}}{{template "view" .}}{{template "badge" .Badge}}{{template "banner" .Banner}}{{end}}
+
+{{define "pollFailed"}}{{template "banner" .Banner}}{{end}}
+
 {{define "rows"}}
 <table class="tickets">
   <thead>

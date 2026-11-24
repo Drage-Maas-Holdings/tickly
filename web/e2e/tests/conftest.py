@@ -59,11 +59,42 @@ def binaries(tmp_path_factory):
 
 
 class Servers:
+    """The API and the screen a scenario drives. The API can be stopped and started again on
+    the same port and database, so a scenario can take it away and bring it back."""
+
     def __init__(self, api_url, web_url, requester_token, staff_token):
         self.api_url = api_url
         self.web_url = web_url
         self.requester_token = requester_token
         self.staff_token = staff_token
+
+    def start_api(self, binary, env, log_path):
+        """Start the API and wait until it answers, appending to the same log."""
+        self.api_binary = binary
+        self.api_env = env
+        self.api_log = Path(log_path)
+        self.api_log_file = self.api_log.open("a")
+        self.api_process = subprocess.Popen(
+            [str(binary)],
+            env=env,
+            stdout=self.api_log_file,
+            stderr=subprocess.STDOUT,
+        )
+        wait_until_healthy(f"{self.api_url}/healthz", self.api_process, self.api_log)
+
+    def stop_api(self):
+        """Stop the API, so the screen's next poll cannot reach it."""
+        if self.api_process.poll() is None:
+            self.api_process.terminate()
+            try:
+                self.api_process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.api_process.kill()
+        self.api_log_file.close()
+
+    def restart_api(self):
+        """Start the API again on the same port and the same SQLite file."""
+        self.start_api(self.api_binary, self.api_env, self.api_log)
 
     def get(self, path, token):
         request = urllib.request.Request(
@@ -113,24 +144,25 @@ def servers(binaries, tmp_path):
     web_port = free_port()
     requester_token = secrets.token_hex(16)
     staff_token = secrets.token_hex(16)
-    procs = []
+    servers = Servers(
+        f"http://127.0.0.1:{api_port}",
+        f"http://127.0.0.1:{web_port}",
+        requester_token,
+        staff_token,
+    )
+    web = None
     try:
-        api_log = tmp_path / "api.log"
-        api_log_file = api_log.open("w")
-        api = subprocess.Popen(
-            [str(api_binary)],
-            env={
+        servers.start_api(
+            api_binary,
+            {
                 **os.environ,
                 "LISTEN": f"127.0.0.1:{api_port}",
                 "DATABASE_PATH": str(tmp_path / "tickly.db"),
                 "REQUESTER_TOKEN": requester_token,
                 "STAFF_TOKEN": staff_token,
             },
-            stdout=api_log_file,
-            stderr=subprocess.STDOUT,
+            tmp_path / "api.log",
         )
-        procs.append(api)
-        wait_until_healthy(f"http://127.0.0.1:{api_port}/healthz", api, api_log)
 
         web_log = tmp_path / "web.log"
         web_log_file = web_log.open("w")
@@ -139,24 +171,23 @@ def servers(binaries, tmp_path):
             env={
                 **os.environ,
                 "LISTEN": f"127.0.0.1:{web_port}",
-                "API_URL": f"http://127.0.0.1:{api_port}",
+                "API_URL": servers.api_url,
                 "STAFF_TOKEN": staff_token,
             },
             stdout=web_log_file,
             stderr=subprocess.STDOUT,
         )
-        procs.append(web)
-        wait_until_healthy(f"http://127.0.0.1:{web_port}/healthz", web, web_log)
+        wait_until_healthy(f"{servers.web_url}/healthz", web, web_log)
 
-        yield Servers(f"http://127.0.0.1:{api_port}", f"http://127.0.0.1:{web_port}", requester_token, staff_token)
+        yield servers
     finally:
-        for proc in procs:
-            proc.terminate()
-        for proc in procs:
+        servers.stop_api()
+        if web is not None:
+            web.terminate()
             try:
-                proc.wait(timeout=10)
+                web.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                web.kill()
 
 
 @pytest.fixture
@@ -418,3 +449,68 @@ def board_and_filter_kept(page):
 def clicked_ticket_page(page, scenario):
     expect(page.locator("main")).to_contain_text(scenario["clicked"])
     expect(page).to_have_url(re.compile(r".*/tickets/\d+$"))
+
+
+@given(parsers.parse("the list is open with team {team}"))
+def list_open_with_team(page, servers, team):
+    open_screen(page, servers)
+    pick_filters(page, team)
+
+
+@given("the list is open")
+def list_open(page, servers):
+    servers.create_ticket("Printer jams", "hardware", "high")
+    open_screen(page, servers)
+    expect(page.locator("#view tbody tr")).to_have_count(1)
+
+
+@given(parsers.parse('the badge reads "{badge}" with team {team} picked'))
+def badge_with_team(page, servers, badge, team):
+    open_screen(page, servers)
+    pick_filters(page, team)
+    servers.create_ticket("Printer jams", "hardware", "high")
+    expect(page.locator("#badge")).to_have_text(badge, timeout=12000)
+
+
+@when(parsers.parse('a requester submits "{subject}" in {category} through the API'))
+def submitted_through_the_api(servers, subject, category):
+    servers.create_ticket(subject, category.lower(), "high")
+
+
+@when("I click the badge")
+def clicked_the_badge(page):
+    page.get_by_role("link", name="1 new").click()
+    page.wait_for_load_state()
+
+
+@when("the API process stops")
+def stopped_the_api(servers):
+    servers.stop_api()
+
+
+@when("it starts again on the same port and file")
+def restarted_the_api(servers):
+    servers.restart_api()
+
+
+@then(parsers.parse('within 12 seconds "{subject}" is in the list and the badge reads "{badge}"'))
+def new_ticket_in_the_list(page, subject, badge):
+    expect(page.locator("#view")).to_contain_text(subject, timeout=12000)
+    expect(page.locator("#badge")).to_have_text(badge, timeout=12000)
+
+
+@then("no filter is picked and no badge shows")
+def no_filter_and_no_badge(page):
+    assert page.locator("select[name=team]").input_value() == ""
+    expect(page.locator("#badge")).to_be_empty()
+
+
+@then("within 12 seconds the banner shows and the rows stay")
+def banner_shows_and_rows_stay(page):
+    expect(page.locator("#banner")).to_contain_text("Cannot reach the API. Retrying.", timeout=12000)
+    expect(page.locator("#view tbody tr")).to_have_count(1)
+
+
+@then("within 12 seconds the banner is gone")
+def banner_gone(page):
+    expect(page.locator("#banner")).to_be_empty(timeout=12000)

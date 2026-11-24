@@ -54,6 +54,9 @@ func (c *Client) ListTickets(ctx context.Context, filter screen.Filter) ([]scree
 	if filter.Mine {
 		query.Set("assignee", "me")
 	}
+	if filter.AfterID > 0 {
+		query.Set("after", strconv.FormatInt(filter.AfterID, 10))
+	}
 	path := "/v1/staff/tickets"
 	if encoded := query.Encode(); encoded != "" {
 		path += "?" + encoded

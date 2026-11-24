@@ -3,6 +3,9 @@ package screen
 // Display names for the statuses, teams and priorities the API returns and filters on.
 // They are copies of the lists migration 0002 seeds, as DESIGN.md says.
 
+// apiDownBanner is what the page says while it cannot reach the API.
+const apiDownBanner = "Cannot reach the API. Retrying."
+
 // statusNames maps a status key to its display name.
 var statusNames = map[string]string{
 	"submitted":   "Submitted",

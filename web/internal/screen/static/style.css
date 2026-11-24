@@ -164,6 +164,22 @@ table.tickets a {
   margin-bottom: 1rem;
 }
 
+.banner {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid currentColor;
+  margin-bottom: 1rem;
+}
+
+#badge a {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: CanvasText;
+  color: Canvas;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;

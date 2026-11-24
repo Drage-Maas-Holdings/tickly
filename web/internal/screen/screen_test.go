@@ -1,11 +1,13 @@
 package screen_test
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -315,5 +317,94 @@ func TestCrossSitePostIsRefused(t *testing.T) {
 	}
 	if len(api.calls) != 0 {
 		t.Errorf("the API was called %v, want no call", api.calls)
+	}
+}
+
+// outOfBand returns what an answer swaps out of band into the element with that id.
+func outOfBand(t *testing.T, body, tag, id string) string {
+	t.Helper()
+	pattern := regexp.MustCompile(`(?s)<` + tag + ` id="` + id + `" hx-swap-oob="true">(.*?)</` + tag + `>`)
+	match := pattern.FindStringSubmatch(body)
+	if match == nil {
+		t.Fatalf("the answer has no out-of-band %s:\n%s", id, body)
+	}
+	return match[1]
+}
+
+// TestRowsShowNewTicketBadgeWhateverTheFilters pins the poll to the view's filters while the
+// badge counts every ticket submitted since the page opened, whatever the filters.
+func TestRowsShowNewTicketBadgeWhateverTheFilters(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 3, Reference: "TKT-0003", Subject: "Old laptop", Team: "Service desk"},
+		{ID: 2, Reference: "TKT-0002", Subject: "Cannot sign in", Team: "Field support"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Team: "Field support"},
+	}}
+	recorder := get(t, newScreen(t, api), "/rows?since=2&team=Field+support")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200", recorder.Code)
+	}
+	body := recorder.Body.String()
+
+	for _, ref := range []string{"TKT-0001", "TKT-0002"} {
+		if !strings.Contains(body, ref) {
+			t.Errorf("the rows do not hold %s:\n%s", ref, body)
+		}
+	}
+	if strings.Contains(body, "TKT-0003") {
+		t.Errorf("the rows hold a ticket from another team:\n%s", body)
+	}
+	if inner := outOfBand(t, body, "span", "badge"); !strings.Contains(inner, "1 new") {
+		t.Errorf("the out-of-band badge reads %q, want 1 new:\n%s", inner, body)
+	}
+}
+
+// TestRowsWhenTheAPIFails pins a failed poll to no swap plus the banner, and the next poll
+// that reaches the API to an empty banner.
+func TestRowsWhenTheAPIFails(t *testing.T) {
+	api := &fakeAPI{
+		tickets: []screen.Ticket{ticketOne()},
+		listErr: errors.New("connection refused"),
+	}
+	handler := newScreen(t, api)
+
+	recorder := get(t, handler, "/rows?since=2")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200, because htmx swaps no 5xx answer", recorder.Code)
+	}
+	if got := recorder.Header().Get("HX-Reswap"); got != "none" {
+		t.Errorf("HX-Reswap is %q, want none, so the rows stay", got)
+	}
+	body := recorder.Body.String()
+	if inner := outOfBand(t, body, "div", "banner"); !strings.Contains(inner, "Cannot reach the API. Retrying.") {
+		t.Errorf("the out-of-band banner reads %q, want the API banner:\n%s", inner, body)
+	}
+
+	api.listErr = nil
+	recorder = get(t, handler, "/rows?since=2")
+	if got := recorder.Header().Get("HX-Reswap"); got != "" {
+		t.Errorf("HX-Reswap is %q, want no override", got)
+	}
+	if inner := outOfBand(t, recorder.Body.String(), "div", "banner"); inner != "" {
+		t.Errorf("the out-of-band banner reads %q, want it empty", inner)
+	}
+}
+
+// TestPageShowsTheBannerWhenTheAPIIsDown pins a page load with the API down to the banner and
+// no rows, so the staff member sees why the list is empty.
+func TestPageShowsTheBannerWhenTheAPIIsDown(t *testing.T) {
+	api := &fakeAPI{
+		tickets: []screen.Ticket{ticketOne()},
+		listErr: errors.New("connection refused"),
+	}
+	recorder := get(t, newScreen(t, api), "/")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d, want 200", recorder.Code)
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, "Cannot reach the API. Retrying.") {
+		t.Errorf("the page does not show the API banner:\n%s", body)
+	}
+	if strings.Contains(body, "<tbody") || strings.Contains(body, `href="/tickets/1"`) {
+		t.Errorf("the page shows rows although the API is down:\n%s", body)
 	}
 }

@@ -30,13 +30,15 @@ type Event struct {
 	At     time.Time
 }
 
-// Filter narrows the list. An empty field leaves that filter out, and Mine keeps only the
-// ticket the staff token's user is assigned.
+// Filter narrows the list. An empty field leaves that filter out, Mine keeps only the
+// ticket the staff token's user is assigned, and AfterID keeps only tickets newer than that
+// id, which is how the screen counts the tickets submitted since the page opened.
 type Filter struct {
 	Team     string
 	Status   string
 	Priority string
 	Mine     bool
+	AfterID  int64
 }
 
 // Problem is the API's RFC 9457 problem details answer.

@@ -30,6 +30,7 @@ func TestClientSendsStaffTokenAndFilters(t *testing.T) {
 		Status:   "triaged",
 		Priority: "high",
 		Mine:     true,
+		AfterID:  2,
 	})
 	if err != nil {
 		t.Fatalf("ListTickets: %v", err)
@@ -37,7 +38,7 @@ func TestClientSendsStaffTokenAndFilters(t *testing.T) {
 	if method != http.MethodGet {
 		t.Errorf("method is %q, want GET", method)
 	}
-	if want := "/v1/staff/tickets?assignee=me&priority=high&status=triaged&team=Field+support"; target != want {
+	if want := "/v1/staff/tickets?after=2&assignee=me&priority=high&status=triaged&team=Field+support"; target != want {
 		t.Errorf("request is %q, want %q", target, want)
 	}
 	if want := "Bearer " + token; authorization != want {

@@ -28,7 +28,26 @@ func (f *fakeAPI) ListTickets(ctx context.Context, filter screen.Filter) ([]scre
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	return f.tickets, nil
+	tickets := make([]screen.Ticket, 0, len(f.tickets))
+	for _, ticket := range f.tickets {
+		if filter.AfterID > 0 && ticket.ID <= filter.AfterID {
+			continue
+		}
+		if filter.Team != "" && ticket.Team != filter.Team {
+			continue
+		}
+		if filter.Status != "" && ticket.Status != filter.Status {
+			continue
+		}
+		if filter.Priority != "" && ticket.Priority != filter.Priority {
+			continue
+		}
+		if filter.Mine && ticket.AssigneeName == "" {
+			continue
+		}
+		tickets = append(tickets, ticket)
+	}
+	return tickets, nil
 }
 
 func (f *fakeAPI) GetTicket(ctx context.Context, id int64) (screen.Ticket, error) {

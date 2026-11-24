@@ -58,6 +58,23 @@ Feature: The staff web screen
     Then the ticket page shows Closed
     And the requester's timeline lists Assigned, In progress, Resolved and Closed
 
+  Scenario: A new ticket appears with a badge
+    Given the list is open with team Field support
+    When a requester submits "Printer jams" in Hardware through the API
+    Then within 12 seconds "Printer jams" is in the list and the badge reads "1 new"
+
+  Scenario: Pressing the badge clears it
+    Given the badge reads "1 new" with team Field support picked
+    When I click the badge
+    Then no filter is picked and no badge shows
+
+  Scenario: The API goes away and comes back
+    Given the list is open
+    When the API process stops
+    Then within 12 seconds the banner shows and the rows stay
+    When it starts again on the same port and file
+    Then within 12 seconds the banner is gone
+
   Scenario: A stale page shows the API's reason
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
     And its ticket page is open
