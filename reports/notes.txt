@@ -1,13 +1,19 @@
 DEFERRED
-- 24 November 2026 | #1 | Show the assignee and the resolution note in the app. | The ticket JSON leaves both out; the app shows status, team and timeline.
 OUT OF SCOPE
-- 24 November 2026 | #1 | A staff interface. | Staff actions are API endpoints in this release.
 - 24 November 2026 | #1 | Sign-in, and account creation by admins. | Planned next round, replaces the fixed tokens.
 - 24 November 2026 | #1 | Comments on tickets, attachments, notifications with retries, SLA deadlines and escalation, and the reporting API. | Planned for later rounds.
 - 24 November 2026 | #1 | The states Waiting for requester, Escalated and Reopened, and any move backwards. | Each needs a later feature: comments, SLA, requester actions.
-- 24 November 2026 | #1 | A requester closing or reopening their own ticket. | Waits for requester actions.
+- 24 November 2026 | #1 | A requester reopening their own ticket. | Waits for requester actions. #6 brings in closing a resolved ticket.
 - 24 November 2026 | #1 | Rate limiting. | The API is reachable only over the tailnet in this release.
 - 24 November 2026 | #1 | The presentation video, and hosting beyond runner's dev setup. | The video comes after more progress.
 - 24 November 2026 | #1 | Microservices, real-time chat, intake from Slack, email or Teams, advanced analytics and multi-tenant billing. | Out of scope in the brief.
+- 24 November 2026 | #6 | A staff picker for assigning tickets to someone else. | Waits for sign-in.
+- 24 November 2026 | #6 | Dragging cards between board columns. | Its own issue if staff ask for it.
+- 24 November 2026 | #6 | A Closed column on the board. | The list with the status filter Closed covers it.
+- 24 November 2026 | #6 | Exposing the staff web screen beyond the tailnet, or a shared password for it. | Sign-in comes first.
+- 24 November 2026 | #6 | Browser notification pop-ups and server-sent events for new tickets. | The screen polls every 10 seconds.
+- 24 November 2026 | #6 | A wizard that picks the category or priority from questions, per-category follow-up fields, and a default priority. | A default would make the priority data mean less.
+- 24 November 2026 | #6 | Docker Compose. | Development runs in runner's k3s.
 DECISIONS
+- 24 November 2026 | #6 | The staff web screen is a Go service with htmx, an exception to the Classic default for browser projects. | Django would bring its own database or go unused, and the API stays the only thing that touches the database.
 NOTES
