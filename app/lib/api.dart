@@ -2,19 +2,102 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// One item, as the API returns it.
-class Item {
-  const Item({required this.id, required this.name, required this.createdAt});
+/// The statuses' display names, keyed by the API's status.
+const statusNames = {
+  'submitted': 'Submitted',
+  'triaged': 'Triaged',
+  'assigned': 'Assigned',
+  'in_progress': 'In progress',
+  'resolved': 'Resolved',
+  'closed': 'Closed',
+};
 
-  factory Item.fromJson(Map<String, Object?> json) => Item(
+/// The categories a requester can pick, with their display names, keyed by the
+/// migration's key.
+const categoryNames = {
+  'access': 'Access',
+  'hardware': 'Hardware',
+  'software': 'Software',
+  'other': 'Other',
+};
+
+/// The priorities a requester can pick, with their display names, keyed by the
+/// migration's key.
+const priorityNames = {'low': 'Low', 'medium': 'Medium', 'high': 'High'};
+
+/// One ticket in a list, as the API returns it.
+class TicketSummary {
+  const TicketSummary({
+    required this.id,
+    required this.reference,
+    required this.subject,
+    required this.status,
+  });
+
+  factory TicketSummary.fromJson(Map<String, Object?> json) => TicketSummary(
     id: json['id']! as int,
-    name: json['name']! as String,
-    createdAt: DateTime.parse(json['created_at']! as String),
+    reference: json['reference']! as String,
+    subject: json['subject']! as String,
+    status: json['status']! as String,
   );
 
   final int id;
-  final String name;
-  final DateTime createdAt;
+  final String reference;
+  final String subject;
+  final String status;
+}
+
+/// One event in a ticket's history.
+class TicketEvent {
+  const TicketEvent({required this.status, required this.at});
+
+  factory TicketEvent.fromJson(Map<String, Object?> json) => TicketEvent(
+    status: json['status']! as String,
+    at: DateTime.parse(json['at']! as String),
+  );
+
+  final String status;
+  final DateTime at;
+}
+
+/// One ticket with its description, team and history.
+class Ticket {
+  const Ticket({
+    required this.id,
+    required this.reference,
+    required this.subject,
+    required this.description,
+    required this.category,
+    required this.priority,
+    required this.status,
+    required this.team,
+    required this.events,
+  });
+
+  factory Ticket.fromJson(Map<String, Object?> json) => Ticket(
+    id: json['id']! as int,
+    reference: json['reference']! as String,
+    subject: json['subject']! as String,
+    description: json['description']! as String,
+    category: json['category']! as String,
+    priority: json['priority']! as String,
+    status: json['status']! as String,
+    team: json['team']! as String,
+    events: [
+      for (final event in json['events'] as List<Object?>? ?? const [])
+        TicketEvent.fromJson(event! as Map<String, Object?>),
+    ],
+  );
+
+  final int id;
+  final String reference;
+  final String subject;
+  final String description;
+  final String category;
+  final String priority;
+  final String status;
+  final String team;
+  final List<TicketEvent> events;
 }
 
 /// An error answer from the API, read from its RFC 9457 problem details, or a request that
@@ -33,39 +116,68 @@ class ApiException implements Exception {
 
 /// The only code that talks to the backend. Widgets call its methods and never build URLs.
 class ApiClient {
-  ApiClient(this.baseUrl, {http.Client? client})
+  ApiClient(this.baseUrl, {required this.token, http.Client? client})
     : _client = client ?? http.Client();
 
   static const timeout = Duration(seconds: 10);
 
   final Uri baseUrl;
+  final String token;
   final http.Client _client;
 
-  Future<List<Item>> listItems() async {
-    final body = await _send(() => _client.get(baseUrl.resolve('/v1/items')));
+  Future<List<TicketSummary>> listTickets() async {
+    final body = await _send(
+      (headers) =>
+          _client.get(baseUrl.resolve('/v1/tickets'), headers: headers),
+    );
     return [
-      for (final item in body as List<Object?>)
-        Item.fromJson(item! as Map<String, Object?>),
+      for (final item in body! as List<Object?>)
+        TicketSummary.fromJson(item! as Map<String, Object?>),
     ];
   }
 
-  Future<Item> createItem(String name) async {
+  Future<Ticket> getTicket(int id) async {
     final body = await _send(
-      () => _client.post(
-        baseUrl.resolve('/v1/items'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'name': name}),
-      ),
+      (headers) =>
+          _client.get(baseUrl.resolve('/v1/tickets/$id'), headers: headers),
     );
-    return Item.fromJson(body! as Map<String, Object?>);
+    return Ticket.fromJson(body! as Map<String, Object?>);
+  }
+
+  Future<Ticket> submitTicket({
+    required String subject,
+    required String description,
+    required String category,
+    required String priority,
+  }) async {
+    final body = await _send(
+      (headers) => _client.post(
+        baseUrl.resolve('/v1/tickets'),
+        headers: headers,
+        body: jsonEncode({
+          'subject': subject,
+          'description': description,
+          'category': category,
+          'priority': priority,
+        }),
+      ),
+      json: true,
+    );
+    return Ticket.fromJson(body! as Map<String, Object?>);
   }
 
   void close() => _client.close();
 
-  Future<Object?> _send(Future<http.Response> Function() request) async {
+  Future<Object?> _send(
+    Future<http.Response> Function(Map<String, String> headers) request, {
+    bool json = false,
+  }) async {
     final http.Response response;
     try {
-      response = await request().timeout(timeout);
+      response = await request({
+        'Authorization': 'Bearer $token',
+        if (json) 'Content-Type': 'application/json',
+      }).timeout(timeout);
     } on Exception catch (error) {
       throw ApiException(
         0,

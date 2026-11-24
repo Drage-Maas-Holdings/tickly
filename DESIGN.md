@@ -1,0 +1,57 @@
+# Tickly design
+
+Tickly is a helpdesk ticketing system. A requester submits tickets from the Android app and follows each one until it is closed. Staff move tickets through secured API endpoints, and they have no interface. AGENTS.md has the stack and its rules.
+
+## Parts
+
+- `app/` is the Flutter app. It talks to the API only through `ApiClient` (`app/lib/api.dart`), which sends the requester token as `Authorization: Bearer` on every request. The token and the API address come from `--dart-define` (`API_TOKEN`, `API_BASE_URL`), which `make run` and `make apk` fill from `.env`.
+- `backend/` is the Go API. `internal/api` holds the routes and the token check. `internal/store` holds the domain types, the move rules and the `Store` interface, with a SQLite adapter for the server and a memory adapter for the handler tests.
+
+## Callers and tokens
+
+Sign-in does not exist yet. The API tells callers apart by two secret tokens, `REQUESTER_TOKEN` and `STAFF_TOKEN`. `api.New` takes `api.Tokens`, which maps each token to a requester id or a staff id. The server maps the requester token to requester 1, the test requester, and the staff token to staff user 1. It refuses to start when either token is empty or the two are equal.
+
+The tokens live in `.env`, which git ignores. `make deploy` writes them to the Kubernetes Secret `api-tokens`, and the Deployment reads them from it. A missing or unknown token gets 401. A token of the wrong kind for a route gets 403.
+
+## Tickets
+
+A ticket has a subject (1 to 200 characters), a description (up to 5000), a category, a priority, a status, a team, an optional assignee and, once resolved, a resolution note. Its reference is `TKT-` and the id padded to four digits. The handler builds the reference, and the database does not store it.
+
+Migrations seed the categories, teams, priorities and staff users:
+
+| Category | Team |
+|---|---|
+| Access | Service desk |
+| Hardware | Field support |
+| Software | Applications |
+| Other | Service desk |
+
+The priorities are Low, Medium and High. The API stores a priority and returns it, and nothing else uses it yet. The memory adapter holds a copy of all four seed lists, and the app holds the category and priority names. The routing contract test keeps the categories and teams in step with the migration; nothing checks the priorities or the staff user against it.
+
+Requester ids are plain integers until sign-in adds a users table. A requester sees only their own tickets. Another requester's ticket answers 404, the same as a missing one.
+
+## Status and history
+
+The statuses are `submitted`, `triaged`, `assigned`, `in_progress`, `resolved` and `closed`. `store.CheckMove` holds the only allowed moves: triaged to assigned, assigned to in_progress, in_progress to resolved (which needs a resolution note), and resolved to closed. Moves go forward one step at a time.
+
+Creating a ticket routes it by category and writes it as `triaged`, with a `submitted` event and a `triaged` event, in one transaction. Every later status change and its event are also written in one transaction. The transaction checks the current status as it writes (`UPDATE ... WHERE id = ? AND status = ?`), so of two moves at the same moment only one succeeds. `ticket_events` is append-only, and each event records the status and the time in UTC.
+
+## Routes
+
+| Route | Caller | Does |
+|---|---|---|
+| `GET /v1/tickets` | requester | The caller's tickets, newest first |
+| `POST /v1/tickets` | requester | Submit a ticket, 201 with the ticket |
+| `GET /v1/tickets/{id}` | requester | One ticket with its events, oldest first |
+| `POST /v1/staff/tickets/{id}/assign` | staff | `{"staff_id": 1}`, triaged to assigned |
+| `POST /v1/staff/tickets/{id}/transitions` | staff | `{"to": "...", "note": "..."}`, one step forward |
+
+The ticket JSON returns the id, reference, subject, description, category, priority, status, team, creation time and events. It leaves out the assignee and the resolution note, so the app shows neither.
+
+Errors are problem details: 404 not found, 409 a move the state machine refuses, 422 invalid input, an unknown category, priority, status or staff user, or a missing resolution note.
+
+## Tests
+
+- Backend: `go test -race` with `httptest` against `api.New` on the memory store, and the store contract suite in `internal/store/storetest`, which both adapters run. One test: `cd backend && go test -race -run NAME ./internal/store/` (or `./internal/api/`).
+- App: `flutter test` with `MockClient` for `ApiClient`, and the scenarios in `app/test/*.feature` as widget tests. `make test-app` sets `TZ=UTC`, so the times the scenarios check are fixed. One test: `cd app && TZ=UTC flutter test test/FILE_test.dart`.
+- Suites: `test-queue submit heavy 'make lint && make test'`.

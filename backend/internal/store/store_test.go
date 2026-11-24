@@ -8,17 +8,20 @@ import (
 	"tickly/backend/internal/store"
 )
 
-func TestItemNamesAreTrimmedAndLimited(t *testing.T) {
-	name, err := store.NewItemName("  milk  ")
-	if err != nil || name.String() != "milk" {
-		t.Fatalf("got %q, %v", name.String(), err)
+func TestTicketInputIsTrimmedAndLimited(t *testing.T) {
+	in, err := store.NewTicket("  Printer jams  ", "", "hardware", "high")
+	if err != nil || in.Subject != "Printer jams" {
+		t.Fatalf("got subject %q, %v", in.Subject, err)
 	}
-	for _, raw := range []string{"", "   ", strings.Repeat("é", store.MaxNameLength+1)} {
-		if _, err := store.NewItemName(raw); !errors.Is(err, store.ErrInvalidName) {
-			t.Errorf("NewItemName(%q) gave %v, want ErrInvalidName", raw, err)
+	for _, raw := range []string{"", "   ", strings.Repeat("é", store.MaxSubjectLength+1)} {
+		if _, err := store.NewTicket(raw, "", "hardware", "high"); !errors.Is(err, store.ErrInvalidSubject) {
+			t.Errorf("NewTicket subject %q gave %v, want ErrInvalidSubject", raw, err)
 		}
 	}
-	if _, err := store.NewItemName(strings.Repeat("é", store.MaxNameLength)); err != nil {
-		t.Errorf("a name of exactly %d characters was refused: %v", store.MaxNameLength, err)
+	if _, err := store.NewTicket("Printer jams", strings.Repeat("é", store.MaxDescriptionLength+1), "hardware", "high"); !errors.Is(err, store.ErrInvalidDescription) {
+		t.Errorf("a long description gave %v, want ErrInvalidDescription", err)
+	}
+	if _, err := store.NewTicket("Printer jams", "", "hardware", "high"); err != nil {
+		t.Errorf("an empty description was refused: %v", err)
 	}
 }

@@ -15,42 +15,95 @@ func TestSQLiteKeepsTheContract(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) store.Store { return opened(t)(store.NewSQLite(context.Background(), tempDB(t))) })
 }
 
-func TestSQLiteKeepsItemsAcrossARestart(t *testing.T) {
+func TestSQLiteMigratesAVersionOneDatabase(t *testing.T) {
 	ctx := context.Background()
 	path := tempDB(t)
-	first, err := store.NewSQLite(ctx, path)
+	db, err := sql.Open("sqlite", "file:"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, _ := store.NewItemName("milk")
-	if _, err := first.CreateItem(ctx, name); err != nil {
+	if _, err := db.Exec(`CREATE TABLE items (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+		created_at TEXT NOT NULL
+	) STRICT;
+	INSERT INTO items (name, created_at) VALUES ('milk', '2026-11-24T10:00:00Z');
+	PRAGMA user_version = 1;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s := opened(t)(store.NewSQLite(ctx, path))
+
+	read, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	var version int
+	if err := read.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != 2 {
+		t.Fatalf("user_version is %d, want 2", version)
+	}
+	var items int
+	if err := read.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'items'").Scan(&items); err != nil {
+		t.Fatal(err)
+	}
+	if items != 0 {
+		t.Fatal("the items table is still there")
+	}
+	in, err := store.NewTicket("Printer jams", "", "hardware", "high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTicket(ctx, 1, in); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteKeepsTicketsAcrossARestart(t *testing.T) {
+	ctx := context.Background()
+	path := tempDB(t)
+	first := opened(t)(store.NewSQLite(ctx, path))
+	in, err := store.NewTicket("Printer jams", "", "hardware", "high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.CreateTicket(ctx, 1, in); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
 	second := opened(t)(store.NewSQLite(ctx, path))
-	items, err := second.ListItems(ctx)
+	tickets, err := second.ListTickets(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Name != "milk" {
-		t.Fatalf("after reopening got %+v", items)
+	if len(tickets) != 1 || tickets[0].Subject != "Printer jams" {
+		t.Fatalf("after reopening got %+v", tickets)
 	}
 }
 
 func TestSQLiteWritesTakeTurnsWithoutLockErrors(t *testing.T) {
 	ctx := context.Background()
 	s := opened(t)(store.NewSQLite(ctx, tempDB(t)))
-	name, _ := store.NewItemName("item")
+	in, err := store.NewTicket("Printer jams", "", "hardware", "high")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	errs := make(chan error, 50)
 	for range 50 {
 		wg.Go(func() {
-			if _, err := s.CreateItem(ctx, name); err != nil {
+			if _, err := s.CreateTicket(ctx, 1, in); err != nil {
 				errs <- err
 			}
-			if _, err := s.ListItems(ctx); err != nil {
+			if _, err := s.ListTickets(ctx, 1); err != nil {
 				errs <- err
 			}
 		})
@@ -60,9 +113,9 @@ func TestSQLiteWritesTakeTurnsWithoutLockErrors(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	items, err := s.ListItems(ctx)
-	if err != nil || len(items) != 50 {
-		t.Fatalf("got %d items, %v", len(items), err)
+	tickets, err := s.ListTickets(ctx, 1)
+	if err != nil || len(tickets) != 50 {
+		t.Fatalf("got %d tickets, %v", len(tickets), err)
 	}
 }
 

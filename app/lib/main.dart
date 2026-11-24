@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'config.dart';
-import 'items_page.dart';
+import 'tickets_page.dart';
 
 void main() {
-  runApp(App(api: ApiClient(Uri.parse(apiBaseUrl))));
+  runApp(App(api: ApiClient(Uri.parse(apiBaseUrl), token: apiToken)));
 }
 
 class App extends StatelessWidget {
@@ -22,7 +22,7 @@ class App extends StatelessWidget {
         colorSchemeSeed: Colors.teal,
         brightness: Brightness.dark,
       ),
-      home: ItemsPage(api: api),
+      home: TicketsPage(api: api),
     );
   }
 }

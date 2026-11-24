@@ -33,6 +33,21 @@ func run(log *slog.Logger) error {
 	if path == "" {
 		return errors.New("DATABASE_PATH is not set; it names the SQLite file, such as /data/tickly.db")
 	}
+	requesterToken := os.Getenv("REQUESTER_TOKEN")
+	if requesterToken == "" {
+		return errors.New("REQUESTER_TOKEN is not set; it is the requester's secret token")
+	}
+	staffToken := os.Getenv("STAFF_TOKEN")
+	if staffToken == "" {
+		return errors.New("STAFF_TOKEN is not set; it is the staff member's secret token")
+	}
+	if requesterToken == staffToken {
+		return errors.New("REQUESTER_TOKEN and STAFF_TOKEN must differ")
+	}
+	tokens := api.Tokens{
+		Requesters: map[string]int64{requesterToken: 1}, // the fixed test requester
+		Staff:      map[string]int64{staffToken: 1},     // the staff user the migration seeds
+	}
 	opening, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s, err := store.NewSQLite(opening, path)
@@ -43,7 +58,7 @@ func run(log *slog.Logger) error {
 
 	server := &http.Server{
 		Addr:              listen,
-		Handler:           api.New(s, log),
+		Handler:           api.New(s, log, tokens),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

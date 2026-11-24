@@ -17,7 +17,7 @@ test-backend:
 	cd backend && go test -race ./...
 
 test-app:
-	cd app && flutter pub get && flutter test
+	cd app && flutter pub get && TZ=UTC flutter test
 
 lint:
 	@unformatted=$$(cd backend && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
@@ -37,8 +37,14 @@ image:
 	docker build -t $(IMAGE) backend
 	docker push $(IMAGE)
 
-# Apply the manifests to runner's k3s and roll the API onto the newest image.
+# Apply the manifests to runner's k3s and roll the API onto the newest image. The Secret
+# comes from .env, because git holds no token. The namespace goes first, because the Secret
+# needs it.
 deploy:
+	@test -n "$(REQUESTER_TOKEN)" || { echo "REQUESTER_TOKEN is empty in .env" >&2; exit 1; }
+	@test -n "$(STAFF_TOKEN)" || { echo "STAFF_TOKEN is empty in .env" >&2; exit 1; }
+	kubectl apply -f deploy/k8s/dev/namespace.yaml
+	@kubectl -n $(NAMESPACE) create secret generic api-tokens --from-literal=requester-token=$(REQUESTER_TOKEN) --from-literal=staff-token=$(STAFF_TOKEN) --dry-run=client -o yaml | kubectl apply -f -
 	kubectl apply -k deploy/k8s/dev
 	kubectl -n $(NAMESPACE) rollout restart deployment/api
 	kubectl -n $(NAMESPACE) rollout status deployment/api --timeout=120s
@@ -48,13 +54,14 @@ deploy:
 dev:
 	dev-https $(DEV_PORT) -- kubectl -n $(NAMESPACE) port-forward service/api $(DEV_PORT):80
 
-# Run the app on the connected phone with hot reload. The phone needs Tailscale on.
+# Run the app on the connected phone with hot reload. The phone needs Tailscale on. The
+# requester token comes from .env, because the API refuses requests without it.
 run:
-	cd app && flutter run --dart-define=API_BASE_URL=$(API_URL)
+	@cd app && flutter run --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 # A debug APK pointed at the dev API, in app/build/app/outputs/flutter-apk/.
 apk:
-	cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL)
+	@cd app && flutter build apk --debug --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 check-stack:
 	python3 -I $(HOME)/.claude/skills/mobile-stack/scripts/check_project.py .

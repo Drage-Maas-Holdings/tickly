@@ -5,30 +5,163 @@ import 'package:http/testing.dart';
 import 'package:tickly/api.dart';
 
 /// The API the scenarios talk to. A Given step sets it up and `the app starts` uses it.
-late ApiClient fakeApi;
+late FakeTicketsApi fakeApi;
 
-/// An API that keeps its items in memory, as the backend's memory store does.
-ApiClient apiWithItems(List<String> names) {
-  final items = [
-    for (final (index, name) in names.indexed)
-      {'id': index + 1, 'name': name, 'created_at': '2026-11-23T10:00:00Z'},
-  ];
-  return ApiClient(
+/// The key behind a status's display name, as the feature files write it.
+String statusKey(String name) =>
+    statusNames.entries.firstWhere((entry) => entry.value == name).key;
+
+const _statusOrder = [
+  'submitted',
+  'triaged',
+  'assigned',
+  'in_progress',
+  'resolved',
+  'closed',
+];
+
+const _teams = {
+  'access': 'Service desk',
+  'hardware': 'Field support',
+  'software': 'Applications',
+  'other': 'Service desk',
+};
+
+/// An API that keeps its tickets in memory, as the backend's memory store does.
+class FakeTicketsApi {
+  FakeTicketsApi({this.unreachable = false});
+
+  static const _at = '2026-11-24T09:00:00Z';
+
+  /// The API answers no request at all.
+  final bool unreachable;
+
+  final List<Map<String, Object?>> _tickets = [];
+  int? _refuseStatus;
+  String? _refuseTitle;
+  String? _refuseDetail;
+
+  ApiClient get api => ApiClient(
     Uri.parse('https://api.test:8100'),
-    client: MockClient((request) async {
-      if (request.method == 'POST') {
-        final name =
-            (jsonDecode(request.body) as Map<String, Object?>)['name']!
-                as String;
-        final item = {
-          'id': items.length + 1,
-          'name': name,
-          'created_at': '2026-11-23T10:00:00Z',
-        };
-        items.add(item);
-        return http.Response(jsonEncode(item), 201);
-      }
-      return http.Response(jsonEncode(items), 200);
-    }),
+    token: 'req-token',
+    client: MockClient(_answer),
   );
+
+  /// Refuses every submitted ticket with this problem details answer.
+  void refuse({
+    required int status,
+    required String title,
+    required String detail,
+  }) {
+    _refuseStatus = status;
+    _refuseTitle = title;
+    _refuseDetail = detail;
+  }
+
+  /// Adds a ticket in this status, with the events the API's history would hold.
+  void addTicket(String subject, String status, {String? at}) {
+    final time = at ?? _at;
+    final id = _tickets.length + 1;
+    _tickets.add({
+      'id': id,
+      'reference': 'TKT-${id.toString().padLeft(4, '0')}',
+      'subject': subject,
+      'description': 'Paper jams on every page',
+      'category': 'hardware',
+      'priority': 'high',
+      'status': status,
+      'team': 'Field support',
+      'created_at': time,
+      'events': [
+        for (final each in _statusesUpTo(status)) {'status': each, 'at': time},
+      ],
+    });
+  }
+
+  /// Moves the latest ticket, as a staff member does through the API.
+  void moveLatestTo(String status) {
+    final ticket = _tickets.last;
+    ticket['status'] = status;
+    (ticket['events']! as List<Object?>).add({'status': status, 'at': _at});
+  }
+
+  List<String> _statusesUpTo(String status) {
+    final index = _statusOrder.indexOf(status);
+    return _statusOrder.sublist(0, index < 0 ? _statusOrder.length : index + 1);
+  }
+
+  Future<http.Response> _answer(http.Request request) async {
+    if (unreachable) throw http.ClientException('connection refused');
+    final refusal = _refuseStatus;
+    if (request.method == 'POST') {
+      if (refusal != null) {
+        return http.Response(
+          jsonEncode({
+            'type': 'about:blank',
+            'title': _refuseTitle,
+            'status': refusal,
+            'detail': _refuseDetail,
+          }),
+          refusal,
+          headers: {'content-type': 'application/problem+json'},
+        );
+      }
+      return _create(request);
+    }
+    final id = _idIn(request.url);
+    if (id != null) {
+      for (final ticket in _tickets) {
+        if (ticket['id'] == id) return http.Response(jsonEncode(ticket), 200);
+      }
+      return http.Response(
+        jsonEncode({
+          'title': 'Not Found',
+          'status': 404,
+          'detail': 'no ticket with that id',
+        }),
+        404,
+      );
+    }
+    return http.Response(
+      jsonEncode([
+        for (final ticket in _tickets.reversed)
+          {
+            'id': ticket['id'],
+            'reference': ticket['reference'],
+            'subject': ticket['subject'],
+            'status': ticket['status'],
+          },
+      ]),
+      200,
+    );
+  }
+
+  http.Response _create(http.Request request) {
+    final body = jsonDecode(request.body) as Map<String, Object?>;
+    final id = _tickets.length + 1;
+    final category = body['category']! as String;
+    final ticket = <String, Object?>{
+      'id': id,
+      'reference': 'TKT-${id.toString().padLeft(4, '0')}',
+      'subject': body['subject']! as String,
+      'description': body['description'] as String? ?? '',
+      'category': category,
+      'priority': body['priority']! as String,
+      'status': 'triaged',
+      'team': _teams[category] ?? 'Service desk',
+      'created_at': _at,
+      'events': [
+        {'status': 'submitted', 'at': _at},
+        {'status': 'triaged', 'at': _at},
+      ],
+    };
+    _tickets.add(ticket);
+    return http.Response(jsonEncode(ticket), 201);
+  }
+
+  int? _idIn(Uri url) {
+    final segments = url.pathSegments;
+    if (segments.length != 3) return null;
+    return int.tryParse(segments[2]);
+  }
 }
