@@ -40,12 +40,19 @@ void main() {
         );
 
         expect(Theme.of(inner).brightness, brightness);
-        expect(
-          tester.widget<Text>(find.text('Triaged')).style?.color,
-          brightness == Brightness.dark
-              ? const Color(0xFFA78BFA)
-              : const Color(0xFF6D28D9),
-        );
+        final expected = brightness == Brightness.dark
+            ? const {'Triaged': Color(0xFFA78BFA), 'Closed': Color(0xFF8E8E96)}
+            : const {
+                'Triaged': Color(0xFF6D28D9),
+                'In progress': Color(0xFF92400E),
+                'Resolved': Color(0xFF065F46),
+              };
+        for (final entry in expected.entries) {
+          expect(
+            tester.widget<Text>(find.text(entry.key)).style?.color,
+            entry.value,
+          );
+        }
         await expectLater(tester, meetsGuideline(textContrastGuideline));
       },
     );

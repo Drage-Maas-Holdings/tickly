@@ -28,15 +28,15 @@ class TicklyColors extends ThemeExtension<TicklyColors> {
     'assigned': Color(0xFF60A5FA),
     'in_progress': Color(0xFFFBBF24),
     'resolved': Color(0xFF34D399),
-    'closed': Color(0xFF71717A),
+    'closed': Color(0xFF8E8E96),
   };
 
   static const _statusLight = <String, Color>{
     'submitted': Color(0xFF52525B),
     'triaged': Color(0xFF6D28D9),
     'assigned': Color(0xFF1D4ED8),
-    'in_progress': Color(0xFFB45309),
-    'resolved': Color(0xFF047857),
+    'in_progress': Color(0xFF92400E),
+    'resolved': Color(0xFF065F46),
     'closed': Color(0xFF3F3F46),
   };
 
@@ -120,13 +120,13 @@ ThemeData appTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
+        minimumSize: const Size(0, 52),
         shape: buttonShape,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
+        minimumSize: const Size(0, 52),
         shape: buttonShape,
       ),
     ),
