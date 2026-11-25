@@ -33,12 +33,15 @@ const _teams = {
 
 /// An API that keeps its tickets in memory, as the backend's memory store does.
 class FakeTicketsApi {
-  FakeTicketsApi({this.unreachable = false});
+  FakeTicketsApi({this.unreachable = false, this.takeTickets = true});
 
   static const _at = '2026-11-24T09:00:00Z';
 
   /// The API answers no request at all.
   final bool unreachable;
+
+  /// The API lists tickets but every submit fails as a connection would.
+  final bool takeTickets;
 
   final List<Map<String, Object?>> _tickets = [];
   int? _refuseStatus;
@@ -106,6 +109,9 @@ class FakeTicketsApi {
 
   Future<http.Response> _answer(http.Request request) async {
     if (unreachable) throw http.ClientException('connection refused');
+    if (request.method == 'POST' && !takeTickets) {
+      throw http.ClientException('connection refused');
+    }
     final refusal = _refuseStatus;
     if (request.method == 'POST') {
       if (refusal != null) {

@@ -2,15 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Usage: I pick {'High'}
+///
+/// Picks the category card or the priority segment that carries the label.
 Future<void> iPick(WidgetTester tester, String label) async {
-  final menu = find.byWidgetPredicate(
-    (widget) =>
-        widget is DropdownMenu<String> &&
-        widget.dropdownMenuEntries.any((entry) => entry.label == label),
+  final inCategory = find.descendant(
+    of: find.byKey(const Key('category-field')),
+    matching: find.text(label),
   );
-  expect(menu, findsOneWidget);
-  await tester.tap(find.descendant(of: menu, matching: find.byType(TextField)));
+  final finder = inCategory.evaluate().isNotEmpty
+      ? inCategory
+      : find.descendant(
+          of: find.byKey(const Key('priority-field')),
+          matching: find.text(label),
+        );
+  expect(finder, findsOneWidget);
+  await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
+  await tester.tap(finder);
   await tester.pumpAndSettle();
 }

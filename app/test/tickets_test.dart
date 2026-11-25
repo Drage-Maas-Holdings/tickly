@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import './step/the_api_has_no_tickets.dart';
 import './step/the_app_starts.dart';
-import './step/i_submit_in_with_priority.dart';
-import './step/i_see_text.dart';
 import './step/i_start_a_new_ticket.dart';
 import './step/i_see_the_subject_and_description_fields.dart';
 import './step/i_enter_and_press_next.dart';
@@ -15,13 +13,24 @@ import './step/i_see_the_category_and_priority_fields.dart';
 import './step/i_pick_and_and_press_next.dart';
 import './step/i_see_and_in_the_summary.dart';
 import './step/i_see_a_button.dart';
-import './step/next_is_disabled.dart';
-import './step/i_enter.dart';
-import './step/next_is_enabled.dart';
 import './step/i_press.dart';
+import './step/i_see_text.dart';
 import './step/i_pick.dart';
-import './step/i_am_on_the_summary_for.dart';
+import './step/i_see_inside_the_viewport.dart';
+import './step/i_am_on_the_review_for_in_with.dart';
+import './step/i_go_back_twice_with.dart';
 import './step/i_see_in_the_subject_field.dart';
+import './step/i_press_twice.dart';
+import './step/i_see_and_on_the_review.dart';
+import './step/i_press_edit_on_the_problem_card.dart';
+import './step/i_change_the_subject_to.dart';
+import './step/the_review_shows.dart';
+import './step/i_enter.dart';
+import './step/i_tap_close.dart';
+import './step/i_submit_in_with_priority.dart';
+import './step/the_api_cannot_take_tickets.dart';
+import './step/i_submit_a_ticket.dart';
+import './step/i_see_with_a_action.dart';
 import './step/the_api_has_with_priority_in_and_in.dart';
 import './step/i_see_a_chip.dart';
 import './step/i_do_not_see_text.dart';
@@ -45,7 +54,7 @@ import './step/i_pull_down.dart';
 import './step/i_see_as_its_status.dart';
 import './step/i_see_an_event.dart';
 import './step/the_api_refuses_tickets_with422_and.dart';
-import './step/i_submit_a_ticket.dart';
+import './step/the_snackbar_shows.dart';
 import './step/the_api_cannot_be_reached.dart';
 import './step/i_see_under.dart';
 import './step/the_api_has_resolved_with.dart';
@@ -57,12 +66,6 @@ import './step/i_see_no_button.dart';
 
 void main() {
   group('''Tickets''', () {
-    testWidgets('''Submitting a ticket shows its reference''', (tester) async {
-      await theApiHasNoTickets(tester);
-      await theAppStarts(tester);
-      await iSubmitInWithPriority(tester, 'Printer jams', 'Hardware', 'High');
-      await iSeeText(tester, 'TKT-0001');
-    });
     testWidgets('''The wizard asks for the ticket in three steps''', (
       tester,
     ) async {
@@ -74,28 +77,82 @@ void main() {
       await iSeeTheCategoryAndPriorityFields(tester);
       await iPickAndAndPressNext(tester, 'Hardware', 'High');
       await iSeeAndInTheSummary(tester, 'Printer jams', 'Hardware', 'High');
-      await iSeeAButton(tester, 'Send');
+      await iSeeAButton(tester, 'Send ticket');
     });
-    testWidgets('''Next waits for the required fields''', (tester) async {
+    testWidgets('''Next with no subject says what is missing''', (
+      tester,
+    ) async {
       await theApiHasNoTickets(tester);
       await theAppStarts(tester);
       await iStartANewTicket(tester);
-      await nextIsDisabled(tester);
-      await iEnter(tester, 'Printer jams');
-      await nextIsEnabled(tester);
       await iPress(tester, 'Next');
-      await iPick(tester, 'Hardware');
-      await nextIsDisabled(tester);
-      await iPick(tester, 'High');
-      await nextIsEnabled(tester);
+      await iSeeText(tester, 'Enter a subject');
+      await iSeeText(tester, 'Step 1 of 3');
     });
-    testWidgets('''Back keeps what I entered''', (tester) async {
-      await iAmOnTheSummaryFor(tester, 'Printer jams');
-      await iPress(tester, 'Back');
-      await iPress(tester, 'Back');
+    testWidgets('''Next on step 2 points to the missing choice''', (
+      tester,
+    ) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iStartANewTicket(tester);
+      await iEnterAndPressNext(tester, 'Printer jams');
+      await iPress(tester, 'Next');
+      await iSeeText(tester, 'Choose a category');
+      await iPick(tester, 'Hardware');
+      await iPress(tester, 'Next');
+      await iSeeInsideTheViewport(tester, 'Choose a priority');
+      await iSeeText(tester, 'Step 2 of 3');
+    });
+    testWidgets('''Going back keeps every value (Back)''', (tester) async {
+      await iAmOnTheReviewForInWith(tester, 'Printer jams', 'Hardware', 'High');
+      await iGoBackTwiceWith(tester, 'Back');
       await iSeeInTheSubjectField(tester, 'Printer jams');
-      await iPress(tester, 'Back');
-      await iSeeText(tester, 'No open tickets');
+      await iPressTwice(tester, 'Next');
+      await iSeeAndOnTheReview(tester, 'Printer jams', 'Hardware', 'High');
+    });
+    testWidgets('''Going back keeps every value (Android back)''', (
+      tester,
+    ) async {
+      await iAmOnTheReviewForInWith(tester, 'Printer jams', 'Hardware', 'High');
+      await iGoBackTwiceWith(tester, 'Android back');
+      await iSeeInTheSubjectField(tester, 'Printer jams');
+      await iPressTwice(tester, 'Next');
+      await iSeeAndOnTheReview(tester, 'Printer jams', 'Hardware', 'High');
+    });
+    testWidgets('''Editing the problem from the review''', (tester) async {
+      await iAmOnTheReviewForInWith(tester, 'Printer jams', 'Hardware', 'High');
+      await iPressEditOnTheProblemCard(tester);
+      await iChangeTheSubjectTo(tester, 'Printer jams daily');
+      await iPress(tester, 'Back to review');
+      await theReviewShows(tester, 'Printer jams daily');
+    });
+    testWidgets('''Closing with typed text asks first''', (tester) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iStartANewTicket(tester);
+      await iEnter(tester, 'Printer jams');
+      await iTapClose(tester);
+      await iSeeText(tester, 'Discard this ticket?');
+    });
+    testWidgets('''A sent ticket shows a confirmation''', (tester) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iSubmitInWithPriority(tester, 'Printer jams', 'Hardware', 'High');
+      await iSeeText(tester, 'Ticket sent');
+      await iSeeText(tester, 'TKT-0001');
+      await iSeeAButton(tester, 'View ticket');
+      await iSeeText(tester, 'Done');
+    });
+    testWidgets('''A failed send keeps the ticket''', (tester) async {
+      await theApiCannotTakeTickets(tester);
+      await theAppStarts(tester);
+      await iSubmitATicket(tester);
+      await iSeeWithAAction(
+        tester,
+        'Couldn\'t send. Check your connection and try again.',
+        'Retry',
+      );
+      await iSeeAndOnTheReview(tester, 'Printer jams', 'Hardware', 'High');
     });
     testWidgets('''The Open tab shows open tickets as cards''', (tester) async {
       await theApiHasWithPriorityInAndIn(
@@ -166,8 +223,8 @@ void main() {
       );
       await theAppStarts(tester);
       await iSubmitATicket(tester);
-      await iSeeAndInTheSummary(tester, 'Printer jams', 'Hardware', 'High');
-      await iSeeText(
+      await iSeeAndOnTheReview(tester, 'Printer jams', 'Hardware', 'High');
+      await theSnackbarShows(
         tester,
         'Unprocessable Content: the subject must be 1 to 200 characters',
       );
@@ -196,6 +253,7 @@ void main() {
       await theAppStarts(tester);
       await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
+      await iScrollToTheEnd(tester);
       await iSeeText(tester, 'Resolution');
       await iSeeText(tester, 'Replaced the fuser.');
     });

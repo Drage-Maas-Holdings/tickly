@@ -1,11 +1,5 @@
 Feature: Tickets
 
-  Scenario: Submitting a ticket shows its reference
-    Given the API has no tickets
-    When the app starts
-    And I submit {'Printer jams'} in {'Hardware'} with priority {'High'}
-    Then I see {'TKT-0001'} text
-
   Scenario: The wizard asks for the ticket in three steps
     Given the API has no tickets
     When the app starts
@@ -15,28 +9,70 @@ Feature: Tickets
     Then I see the category and priority fields
     When I pick {'Hardware'} and {'High'} and press Next
     Then I see {'Printer jams'}, {'Hardware'} and {'High'} in the summary
-    And I see a {'Send'} button
+    And I see a {'Send ticket'} button
 
-  Scenario: Next waits for the required fields
+  Scenario: Next with no subject says what is missing
     Given the API has no tickets
     When the app starts
     And I start a new ticket
-    Then Next is disabled
-    When I enter {'Printer jams'}
-    Then Next is enabled
-    When I press {'Next'}
-    And I pick {'Hardware'}
-    Then Next is disabled
-    When I pick {'High'}
-    Then Next is enabled
+    And I press {'Next'}
+    Then I see {'Enter a subject'} text
+    And I see {'Step 1 of 3'} text
 
-  Scenario: Back keeps what I entered
-    Given I am on the summary for {'Printer jams'}
-    When I press {'Back'}
-    And I press {'Back'}
+  Scenario: Next on step 2 points to the missing choice
+    Given the API has no tickets
+    When the app starts
+    And I start a new ticket
+    And I enter {'Printer jams'} and press Next
+    And I press {'Next'}
+    Then I see {'Choose a category'} text
+    When I pick {'Hardware'}
+    And I press {'Next'}
+    Then I see {'Choose a priority'} inside the viewport
+    And I see {'Step 2 of 3'} text
+
+  Scenario Outline: Going back keeps every value
+    Given I am on the review for {'Printer jams'} in {'Hardware'} with {'High'}
+    When I go back twice with {'<how>'}
     Then I see {'Printer jams'} in the Subject field
-    When I press {'Back'}
-    Then I see {'No open tickets'} text
+    When I press {'Next'} twice
+    Then I see {'Printer jams'}, {'Hardware'} and {'High'} on the review
+
+    Examples:
+      | how          |
+      | Back         |
+      | Android back |
+
+  Scenario: Editing the problem from the review
+    Given I am on the review for {'Printer jams'} in {'Hardware'} with {'High'}
+    When I press Edit on the Problem card
+    And I change the subject to {'Printer jams daily'}
+    And I press {'Back to review'}
+    Then the review shows {'Printer jams daily'}
+
+  Scenario: Closing with typed text asks first
+    Given the API has no tickets
+    When the app starts
+    And I start a new ticket
+    And I enter {'Printer jams'}
+    And I tap close
+    Then I see {'Discard this ticket?'} text
+
+  Scenario: A sent ticket shows a confirmation
+    Given the API has no tickets
+    When the app starts
+    And I submit {'Printer jams'} in {'Hardware'} with priority {'High'}
+    Then I see {'Ticket sent'} text
+    And I see {'TKT-0001'} text
+    And I see a {'View ticket'} button
+    And I see {'Done'} text
+
+  Scenario: A failed send keeps the ticket
+    Given the API cannot take tickets
+    When the app starts
+    And I submit a ticket
+    Then I see {'Couldn\'t send. Check your connection and try again.'} with a {'Retry'} action
+    And I see {'Printer jams'}, {'Hardware'} and {'High'} on the review
 
   Scenario: The Open tab shows open tickets as cards
     Given the API has {'Printer jams'} with priority {'High'} in {'Triaged'} and {'Old laptop'} in {'Resolved'}
@@ -92,8 +128,8 @@ Feature: Tickets
     Given the API refuses tickets with 422 {'Unprocessable Content'} and {'the subject must be 1 to 200 characters'}
     When the app starts
     And I submit a ticket
-    Then I see {'Printer jams'}, {'Hardware'} and {'High'} in the summary
-    And I see {'Unprocessable Content: the subject must be 1 to 200 characters'} text
+    Then I see {'Printer jams'}, {'Hardware'} and {'High'} on the review
+    And the snackbar shows {'Unprocessable Content: the subject must be 1 to 200 characters'}
 
   Scenario: An unreachable API shows an error and a retry button
     Given the API cannot be reached
@@ -111,6 +147,7 @@ Feature: Tickets
     And the app starts
     When I open the {'Resolved'} tab
     And I open {'Printer jams'}
+    And I scroll to the end
     Then I see {'Resolution'} text
     And I see {'Replaced the fuser.'} text
 
