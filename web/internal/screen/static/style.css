@@ -1087,5 +1087,8 @@ grey and joined by a dashed line. */
 }
 
 .back a {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
   color: var(--muted);
 }

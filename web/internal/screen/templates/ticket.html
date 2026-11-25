@@ -8,7 +8,7 @@
 {{template "header" .Nav}}
 <main>
   <div class="ticket-card">
-  <p class="back"><a href="/">All tickets</a></p>
+  <p class="back"><a href="/"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>All tickets</a></p>
   <h1><span class="reference">{{.Ticket.Reference}}</span> {{.Ticket.Subject}}</h1>
   {{template "ticket" .}}
   </div>

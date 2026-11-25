@@ -246,6 +246,12 @@ redraws it with the view. */}}
     <dt>Assignee</dt><dd>{{if .Ticket.AssigneeName}}{{.Ticket.AssigneeName}}{{else}}Unassigned{{end}}</dd>
     <dt>Submitted</dt><dd>{{.Ticket.CreatedAt.Format "2 Jan 2006 15:04"}}</dd>
   </dl>
+  <h2>Description</h2>
+  <p class="description">{{.Ticket.Description}}</p>
+  {{if .Ticket.ResolutionNote}}
+  <h2>Resolution</h2>
+  <p class="resolution">{{.Ticket.ResolutionNote}}</p>
+  {{end}}
   {{with .Move}}
   <form class="move" method="post" action="/tickets/{{$.Ticket.ID}}/moves"
         hx-post="/tickets/{{$.Ticket.ID}}/moves" hx-target="#ticket" hx-swap="outerHTML">
@@ -258,12 +264,6 @@ redraws it with the view. */}}
   {{end}}
   </div>
   <div class="ticket-main">
-  <h2>Description</h2>
-  <p class="description">{{.Ticket.Description}}</p>
-  {{if .Ticket.ResolutionNote}}
-  <h2>Resolution</h2>
-  <p class="resolution">{{.Ticket.ResolutionNote}}</p>
-  {{end}}
   <h2>Timeline</h2>
   <ol id="timeline" class="timeline">
     {{range .Steps}}
