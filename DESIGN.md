@@ -56,7 +56,7 @@ Errors are problem details: 404 not found, 409 a move the state machine refuses,
 
 ## Staff web screen
 
-The screen has no sign-in and is reachable only over the tailnet. "Me" is the staff user `STAFF_TOKEN` maps to, and Assign assigns to me. The navbar shows that user's name and role from `STAFF_NAME` and `STAFF_ROLE` (defaults "Demo staff" and "Administrator"), which `screen.New` takes as a `screen.User`, until sign-in replaces them. It refuses cross-site posts with `http.CrossOriginProtection`.
+The screen has no sign-in and is reachable only over the tailnet. "Me" is the staff user `STAFF_TOKEN` maps to, and Assign assigns to me. The navbar shows the logo from `static/logo.png` at 28 px before the brand name. Its user block shows the name and role from `STAFF_NAME` and `STAFF_ROLE` (defaults "Demo staff" and "Administrator"), which `screen.New` takes as a `screen.User`, until sign-in replaces them. It refuses cross-site posts with `http.CrossOriginProtection`.
 
 The filters are a form of radio menus in the list's toolbar (`pill` in `partials.html`), which changes the query string through htmx. The board's form leaves out Status. A search miss renders as a dismissable card at the bottom right. The ticket page's timeline comes from `timelineSteps` in `handler.go`, which marks each event done, the latest current unless the ticket is closed, and each later status upcoming.
 
@@ -75,6 +75,8 @@ The screen is dark only. `static/style.css` holds every colour, space and radius
 ## App screens
 
 `lib/theme/app_theme.dart` builds the light and dark themes from the seed `#614FEA`, the logo's purple, with the `fidelity` variant. `primary` is overridden to the logo's purple with white text in both brightnesses, and text in the accent colour (text buttons, a focused field's label) keeps the seeded tone, which is lighter in dark mode, and the app follows the system setting. Status and priority colours are the `TicklyColors` theme extension, with the same hues as the staff screen. Status text meets 4.5:1 on its tint, so three shades differ: Closed in dark is `#8E8E96`, In progress in light is `#92400E` and Resolved in light is `#065F46`. The button themes set a 52 dp minimum height and no forced width; a full-width action sets `Size.fromHeight(52)` itself. Shared widgets live in `lib/widgets/`, and `lib/ticket_time.dart` holds the relative and full time formats. `App` takes a clock for relative times, `DateTime.now` by default.
+
+The home screen's top bar shows `assets/logo.png` at 32 dp before "My tickets", from `app/assets/` with 2.0x and 3.0x copies. New ticket is a full-width `FilledButton` in the bottom bar, inset by the safe area, in the theme's primary.
 
 ## Tests
 
