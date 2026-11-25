@@ -94,6 +94,9 @@ void main() {
               'reference': 'TKT-0001',
               'subject': 'Printer jams',
               'status': 'triaged',
+              'priority': 'high',
+              'team': 'Field support',
+              'created_at': '2026-11-24T09:00:00Z',
             },
           ]),
           200,
@@ -133,6 +136,31 @@ void main() {
     expect(ticket.team, 'Field support');
     expect(ticket.events.first.status, 'submitted');
     expect(ticket.events.first.at, DateTime.utc(2026, 11, 24, 9));
+  });
+
+  test('listTickets reads priority, team and created_at', () async {
+    final api = clientFor(
+      (request) async => http.Response(
+        jsonEncode([
+          {
+            'id': 1,
+            'reference': 'TKT-0001',
+            'subject': 'Printer jams',
+            'status': 'triaged',
+            'priority': 'high',
+            'team': 'Field support',
+            'created_at': '2026-11-24T09:00:00Z',
+          },
+        ]),
+        200,
+      ),
+    );
+
+    final summary = (await api.listTickets()).single;
+
+    expect(summary.priority, 'high');
+    expect(summary.team, 'Field support');
+    expect(summary.createdAt, DateTime.utc(2026, 11, 24, 9));
   });
 
   test('getTicket reads the assignee name and resolution note', () async {

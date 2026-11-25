@@ -22,7 +22,14 @@ import './step/i_press.dart';
 import './step/i_pick.dart';
 import './step/i_am_on_the_summary_for.dart';
 import './step/i_see_in_the_subject_field.dart';
-import './step/the_api_has_in_and_in.dart';
+import './step/the_api_has_with_priority_in_and_in.dart';
+import './step/i_see_a_chip.dart';
+import './step/i_do_not_see_text.dart';
+import './step/the_tabs_read_and.dart';
+import './step/i_see_a_button_in_the_empty_state.dart';
+import './step/the_api_has20_tickets.dart';
+import './step/i_scroll_to_the_end.dart';
+import './step/the_last_cards_bottom_is_above_the_new_ticket_buttons_top.dart';
 import './step/the_api_has_submitted_and_triaged_at.dart';
 import './step/i_open.dart';
 import './step/i_see_as_its_status.dart';
@@ -37,6 +44,7 @@ import './step/i_submit_a_ticket.dart';
 import './step/the_api_cannot_be_reached.dart';
 import './step/the_api_has_assigned_to.dart';
 import './step/the_api_has_resolved_with.dart';
+import './step/i_open_the_tab.dart';
 import './step/the_api_has_resolved.dart';
 import './step/i_confirm_the_close.dart';
 import './step/i_cancel_the_close.dart';
@@ -83,23 +91,39 @@ void main() {
       await iPress(tester, 'Back');
       await iSeeInTheSubjectField(tester, 'Printer jams');
       await iPress(tester, 'Back');
-      await iSeeText(tester, 'Tickets');
+      await iSeeText(tester, 'No open tickets');
     });
-    testWidgets('''The list shows my tickets''', (tester) async {
-      await theApiHasInAndIn(
+    testWidgets('''The Open tab shows open tickets as cards''', (tester) async {
+      await theApiHasWithPriorityInAndIn(
         tester,
         'Printer jams',
+        'High',
         'Triaged',
-        'Cannot sign in',
-        'Assigned',
+        'Old laptop',
+        'Resolved',
       );
       await theAppStarts(tester);
-      await iSeeText(tester, 'TKT-0001');
       await iSeeText(tester, 'Printer jams');
-      await iSeeText(tester, 'Triaged');
-      await iSeeText(tester, 'TKT-0002');
-      await iSeeText(tester, 'Cannot sign in');
-      await iSeeText(tester, 'Assigned');
+      await iSeeAChip(tester, 'Triaged');
+      await iSeeText(tester, 'TKT-0001 · 2 h ago');
+      await iSeeText(tester, 'High');
+      await iSeeText(tester, 'Field support');
+      await iDoNotSeeText(tester, 'Old laptop');
+      await theTabsReadAnd(tester, 'Open 1', 'Resolved 1');
+    });
+    testWidgets('''No open tickets invites a new one''', (tester) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iSeeText(tester, 'No open tickets');
+      await iSeeAButtonInTheEmptyState(tester, 'New ticket');
+    });
+    testWidgets('''The last card stays clear of the New ticket button''', (
+      tester,
+    ) async {
+      await theApiHas20Tickets(tester);
+      await theAppStarts(tester);
+      await iScrollToTheEnd(tester);
+      await theLastCardsBottomIsAboveTheNewTicketButtonsTop(tester);
     });
     testWidgets('''A ticket shows its team and timeline''', (tester) async {
       await theApiHasSubmittedAndTriagedAt(
@@ -159,6 +183,7 @@ void main() {
         'Replaced the fuser.',
       );
       await theAppStarts(tester);
+      await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
       await iSeeText(tester, 'Resolution');
       await iSeeText(tester, 'Replaced the fuser.');
@@ -166,6 +191,7 @@ void main() {
     testWidgets('''Closing a resolved ticket''', (tester) async {
       await theApiHasResolved(tester, 'Printer jams');
       await theAppStarts(tester);
+      await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
       await iPress(tester, 'Close');
       await iConfirmTheClose(tester);
@@ -177,6 +203,7 @@ void main() {
     ) async {
       await theApiHasResolved(tester, 'Printer jams');
       await theAppStarts(tester);
+      await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
       await iPress(tester, 'Close');
       await iCancelTheClose(tester);

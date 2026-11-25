@@ -36,17 +36,30 @@ Feature: Tickets
     And I press {'Back'}
     Then I see {'Printer jams'} in the Subject field
     When I press {'Back'}
-    Then I see {'Tickets'} text
+    Then I see {'No open tickets'} text
 
-  Scenario: The list shows my tickets
-    Given the API has {'Printer jams'} in {'Triaged'} and {'Cannot sign in'} in {'Assigned'}
+  Scenario: The Open tab shows open tickets as cards
+    Given the API has {'Printer jams'} with priority {'High'} in {'Triaged'} and {'Old laptop'} in {'Resolved'}
     When the app starts
-    Then I see {'TKT-0001'} text
-    And I see {'Printer jams'} text
-    And I see {'Triaged'} text
-    And I see {'TKT-0002'} text
-    And I see {'Cannot sign in'} text
-    And I see {'Assigned'} text
+    Then I see {'Printer jams'} text
+    And I see a {'Triaged'} chip
+    And I see {'TKT-0001 · 2 h ago'} text
+    And I see {'High'} text
+    And I see {'Field support'} text
+    And I do not see {'Old laptop'} text
+    And the tabs read {'Open 1'} and {'Resolved 1'}
+
+  Scenario: No open tickets invites a new one
+    Given the API has no tickets
+    When the app starts
+    Then I see {'No open tickets'} text
+    And I see a {'New ticket'} button in the empty state
+
+  Scenario: The last card stays clear of the New ticket button
+    Given the API has 20 tickets
+    When the app starts
+    And I scroll to the end
+    Then the last card's bottom is above the New ticket button's top
 
   Scenario: A ticket shows its team and timeline
     Given the API has {'Printer jams'} submitted and triaged at {'2026-11-24T09:00:00Z'}
@@ -85,14 +98,16 @@ Feature: Tickets
   Scenario: A resolved ticket shows its resolution note
     Given the API has {'Printer jams'} resolved with {'Replaced the fuser.'}
     And the app starts
-    When I open {'Printer jams'}
+    When I open the {'Resolved'} tab
+    And I open {'Printer jams'}
     Then I see {'Resolution'} text
     And I see {'Replaced the fuser.'} text
 
   Scenario: Closing a resolved ticket
     Given the API has {'Printer jams'} resolved
     And the app starts
-    When I open {'Printer jams'}
+    When I open the {'Resolved'} tab
+    And I open {'Printer jams'}
     And I press {'Close'}
     And I confirm the close
     Then I see {'Closed'} as its status
@@ -101,7 +116,8 @@ Feature: Tickets
   Scenario: Cancelling the close keeps the ticket resolved
     Given the API has {'Printer jams'} resolved
     And the app starts
-    When I open {'Printer jams'}
+    When I open the {'Resolved'} tab
+    And I open {'Printer jams'}
     And I press {'Close'}
     And I cancel the close
     Then I see {'Resolved'} as its status

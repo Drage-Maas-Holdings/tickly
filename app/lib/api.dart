@@ -32,6 +32,9 @@ class TicketSummary {
     required this.reference,
     required this.subject,
     required this.status,
+    required this.priority,
+    required this.team,
+    required this.createdAt,
   });
 
   factory TicketSummary.fromJson(Map<String, Object?> json) => TicketSummary(
@@ -39,12 +42,20 @@ class TicketSummary {
     reference: json['reference']! as String,
     subject: json['subject']! as String,
     status: json['status']! as String,
+    priority: json['priority']! as String,
+    team: json['team']! as String,
+    createdAt: DateTime.parse(json['created_at']! as String),
   );
 
   final int id;
   final String reference;
   final String subject;
   final String status;
+  final String priority;
+  final String team;
+
+  /// When the ticket was submitted.
+  final DateTime createdAt;
 }
 
 /// One event in a ticket's history.

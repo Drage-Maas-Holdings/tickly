@@ -11,6 +11,10 @@ late FakeTicketsApi fakeApi;
 String statusKey(String name) =>
     statusNames.entries.firstWhere((entry) => entry.value == name).key;
 
+/// The key behind a priority's display name, as the feature files write it.
+String priorityKey(String name) =>
+    priorityNames.entries.firstWhere((entry) => entry.value == name).key;
+
 const _statusOrder = [
   'submitted',
   'triaged',
@@ -65,6 +69,8 @@ class FakeTicketsApi {
     String? at,
     String? assignee,
     String? resolutionNote,
+    String priority = 'high',
+    String team = 'Field support',
   }) {
     final time = at ?? _at;
     final id = _tickets.length + 1;
@@ -74,9 +80,9 @@ class FakeTicketsApi {
       'subject': subject,
       'description': 'Paper jams on every page',
       'category': 'hardware',
-      'priority': 'high',
+      'priority': priority,
       'status': status,
-      'team': 'Field support',
+      'team': team,
       'created_at': time,
       'assignee_name': ?assignee,
       'resolution_note': ?resolutionNote,
@@ -141,6 +147,9 @@ class FakeTicketsApi {
             'reference': ticket['reference'],
             'subject': ticket['subject'],
             'status': ticket['status'],
+            'priority': ticket['priority'],
+            'team': ticket['team'],
+            'created_at': ticket['created_at'],
           },
       ]),
       200,
