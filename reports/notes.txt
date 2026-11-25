@@ -24,4 +24,5 @@ DECISIONS
 - 24 November 2026 | #6 | The staff web screen is a Go service with htmx, an exception to the Classic default for browser projects. | Django would bring its own database or go unused, and the API stays the only thing that touches the database.
 - 25 November 2026 | #15 | Status text must meet 4.5:1 on its tint, so Closed in dark is #8E8E96, In progress in light is #92400E and Resolved in light is #065F46. | The specified shades measured 3.30:1, 4.07:1 and 4.41:1.
 - 25 November 2026 | #15 | The app's theme sets screen buttons to a 52 dp minimum height without forcing their width. | Size.fromHeight(52) also forces infinite width and broke the new ticket button row.
+- 25 November 2026 | #25 | The navbar's user name and role come from STAFF_NAME and STAFF_ROLE in the web screen's config. | Sign-in does not exist yet and will replace them.
 NOTES

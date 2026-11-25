@@ -56,7 +56,9 @@ Errors are problem details: 404 not found, 409 a move the state machine refuses,
 
 ## Staff web screen
 
-The screen has no sign-in and is reachable only over the tailnet. "Me" is the staff user `STAFF_TOKEN` maps to, and Assign assigns to me. It refuses cross-site posts with `http.CrossOriginProtection`.
+The screen has no sign-in and is reachable only over the tailnet. "Me" is the staff user `STAFF_TOKEN` maps to, and Assign assigns to me. The navbar shows that user's name and role from `STAFF_NAME` and `STAFF_ROLE` (defaults "Demo staff" and "Administrator"), which `screen.New` takes as a `screen.User`, until sign-in replaces them. It refuses cross-site posts with `http.CrossOriginProtection`.
+
+The filters are a form of radio menus in the list's toolbar (`pill` in `partials.html`), which changes the query string through htmx. The board's form leaves out Status. A search miss renders as a dismissable card at the bottom right. The ticket page's timeline comes from `timelineSteps` in `handler.go`, which marks each event done, the latest current unless the ticket is closed, and each later status upcoming.
 
 | Route | Does |
 |---|---|
@@ -68,7 +70,7 @@ The screen has no sign-in and is reachable only over the tailnet. "Me" is the st
 
 In k3s it is the `web` Deployment and Service beside the API, calling `http://api`, and it reads `STAFF_TOKEN` from the same `api-tokens` Secret. `deploy/k8s/base/` holds both workloads as plain Kubernetes, each with its own `app.kubernetes.io/name` label and selector; `deploy/k8s/dev/` adds runner's namespace and images. `make dev` serves the screen on its own port from `dev-port` (`STAFF_DEV_PORT`, 8116) beside the API's 8114.
 
-The screen is dark only. `static/style.css` holds every colour, space and radius as custom properties on `:root`, which the list, the board and the ticket page share. `screen.New` takes a clock, which the templates use for relative times ("just now", "5 min ago", "2 h ago", "3 d ago"); the server passes `time.Now` and the tests a fixed time. The only hand-written JavaScript is a small inline script that focuses search on `/` and keeps column scroll and link focus across the poll, which it skips while a filter has focus.
+The screen is dark only. `static/style.css` holds every colour, space and radius as custom properties on `:root`, which the list, the board and the ticket page share. `screen.New` takes a clock, which the templates use for relative times ("just now", "5 min ago", "2 h ago", "3 d ago"); the server passes `time.Now` and the tests a fixed time. The only hand-written JavaScript is a small inline script that focuses search on `/` and keeps column scroll and link focus across the poll, which it skips while focus is in the filters or search, and puts focus back on the picked filter after htmx swaps the view.
 
 ## App screens
 
