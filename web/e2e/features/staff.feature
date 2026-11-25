@@ -78,7 +78,7 @@ Feature: The staff web screen
     When I scroll the Triaged column down 300 px and focus a card link
     And 12 seconds pass
     Then the column's scrollTop is still 300 and the same link has focus
-    When I focus the Team select
+    When I focus the Team filter
     And 12 seconds pass
     Then no "/rows" request was sent
 
@@ -88,18 +88,17 @@ Feature: The staff web screen
     And I switch to Board
     And I pick team Field support
     When I clear the filters
-    Then the Team select reads All teams
+    Then the Team filter reads All teams
     And the board still shows
     And Clear filters is gone
 
-  Scenario: The board hides the status filter in place
+  Scenario: The board leaves out the status filter
     Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
     When I open the screen
     And I pick team Field support and status Triaged
     And I switch to Board
-    Then the Status filter is hidden
-    And the Team select reads Field support
-    And the Team select has not moved
+    Then the Status filter is gone
+    And the Team filter reads Field support
 
   Scenario: Working a ticket to Closed
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
@@ -141,4 +140,4 @@ Feature: The staff web screen
   Scenario: A missing ticket's message stays
     When I open the screen
     And I search for "TKT-0099"
-    Then "No ticket TKT-0099" shows in the header's search form, and 12 seconds later it still shows
+    Then "No ticket TKT-0099" shows in a card at the bottom right, and 12 seconds later it still shows

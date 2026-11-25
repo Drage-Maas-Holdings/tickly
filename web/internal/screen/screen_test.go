@@ -22,11 +22,74 @@ import (
 // fixedNow is the clock the tests give the screen, so relative times are fixed.
 var fixedNow = time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
 
-// newScreen returns the screen's handler with a logger that discards its output and a fixed
-// clock.
+// demoUser is the staff member the tests' screen shows in its navbar.
+var demoUser = screen.User{Name: "Demo staff", Role: "Administrator"}
+
+// newScreen returns the screen's handler with a logger that discards its output, a fixed
+// clock and the demo user.
 func newScreen(t *testing.T, api screen.API) http.Handler {
 	t.Helper()
-	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
+	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow }, demoUser)
+}
+
+// TestNavbarShowsTheUserAndSearchAndTheToolbarThePill checks that every page's navbar has the
+// search field and names the user with their role and initials, and that the list's toolbar
+// holds the filter pill, marking the filters the address sets.
+func TestNavbarShowsTheUserAndSearchAndTheToolbarThePill(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Team: "Applications", Priority: "high", Status: "triaged"},
+	}}
+	handler := newScreen(t, api)
+
+	list := get(t, handler, "/?team=Applications&priority=high&mine=1").Body.String()
+	ticket := get(t, handler, "/tickets/1").Body.String()
+	for page, body := range map[string]string{"list": list, "ticket": ticket} {
+		header := body[:strings.Index(body, "</header>")]
+		for _, want := range []string{"Demo staff", "Administrator", ">DS<", `name="ref"`} {
+			if !strings.Contains(header, want) {
+				t.Errorf("the %s page's navbar lacks %s:\n%s", page, want, header)
+			}
+		}
+		if strings.Contains(header, `id="filters"`) {
+			t.Errorf("the %s page's navbar holds the filter pill:\n%s", page, header)
+		}
+	}
+	if strings.Contains(ticket, `id="filters"`) {
+		t.Errorf("the ticket page shows the filter pill:\n%s", ticket)
+	}
+
+	toolbar := list[strings.Index(list, `class="toolbar"`):]
+	toolbar = toolbar[:strings.Index(toolbar, `id="loading"`)]
+	for _, want := range []string{
+		`id="filters"`,
+		`name="team" value="Applications" checked`,
+		`name="priority" value="high" checked`,
+		`name="mine" value="1" checked`,
+		`name="status" value="" checked`,
+	} {
+		if !strings.Contains(toolbar, want) {
+			t.Errorf("the toolbar's pill lacks %s:\n%s", want, toolbar)
+		}
+	}
+	if strings.Contains(toolbar, `name="team" value="" checked`) {
+		t.Errorf("the pill marks All teams with a team set:\n%s", toolbar)
+	}
+	if strings.Contains(toolbar, `name="ref"`) {
+		t.Errorf("the toolbar still holds the search field:\n%s", toolbar)
+	}
+}
+
+// TestBoardPillLeavesOutStatus checks that the board's filter pill has no Status menu, since
+// the board's columns are the statuses, while the list's pill keeps it.
+func TestBoardPillLeavesOutStatus(t *testing.T) {
+	handler := newScreen(t, &fakeAPI{})
+
+	if body := get(t, handler, "/?view=board").Body.String(); strings.Contains(body, `name="status"`) {
+		t.Errorf("the board's pill has a Status menu:\n%s", body)
+	}
+	if body := get(t, handler, "/").Body.String(); !strings.Contains(body, `name="status"`) {
+		t.Errorf("the list's pill has no Status menu:\n%s", body)
+	}
 }
 
 func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
@@ -344,7 +407,7 @@ func TestPagesNeverContainTheStaffToken(t *testing.T) {
 	}))
 	defer api.Close()
 
-	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
+	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow }, demoUser)
 	for _, target := range []string{"/", "/tickets/1", "/search?ref=TKT-0001", "/tickets/1"} {
 		recorder := get(t, handler, target)
 		if body := recorder.Body.String(); strings.Contains(body, token) {
@@ -711,7 +774,7 @@ func TestEmptyListSaysWhy(t *testing.T) {
 // escapes taken out, as the browser reads it.
 func clearFiltersHref(t *testing.T, body string) string {
 	t.Helper()
-	match := regexp.MustCompile(`href="([^"]+)"[^>]*>Clear filters<`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`href="([^"]+)"[^>]*>(?:<svg.*?</svg>)?(?:<span[^>]*>)?Clear filters<`).FindStringSubmatch(body)
 	if match == nil {
 		t.Fatalf("the page has no Clear filters link:\n%s", body)
 	}
@@ -729,31 +792,44 @@ func listBody(t *testing.T, body string) string {
 	return body[start:end]
 }
 
-func TestTicketPageShowsStatusPillsInTheTimeline(t *testing.T) {
+// TestTicketPageTimelineMarksDoneCurrentAndUpcomingSteps checks that the timeline shows each
+// event as a finished step with its time, the ticket's status as the current step, and the
+// statuses still to come as upcoming steps with no time.
+func TestTicketPageTimelineMarksDoneCurrentAndUpcomingSteps(t *testing.T) {
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	api := &fakeAPI{tickets: []screen.Ticket{{
 		ID:        1,
 		Reference: "TKT-0001",
 		Subject:   "Printer jams",
-		Status:    "triaged",
+		Status:    "assigned",
 		Events: []screen.Event{
 			{Status: "submitted", At: at},
-			{Status: "triaged", At: at.Add(time.Hour)},
+			{Status: "triaged", At: at},
+			{Status: "assigned", At: at.Add(90 * time.Minute)},
 		},
 	}}}
-	recorder := get(t, newScreen(t, api), "/tickets/1")
-	body := recorder.Body.String()
+	body := get(t, newScreen(t, api), "/tickets/1").Body.String()
 	start := strings.Index(body, `id="timeline"`)
 	if start < 0 {
 		t.Fatal("page has no timeline")
 	}
 	timeline := body[start:]
-	for _, want := range []string{
-		`<span class="pill status-submitted">Submitted</span>`,
-		`<span class="pill status-triaged">Triaged</span>`,
-	} {
-		if !strings.Contains(timeline, want) {
-			t.Errorf("timeline lacks %s", want)
-		}
+	timeline = timeline[:strings.Index(timeline, "</ol>")]
+
+	steps := regexp.MustCompile(`(?s)<li class="step (\w+)">.*?<span class="step-name">([^<]+)</span>.*?<span class="step-when">([^<]*)</span>`).FindAllStringSubmatch(timeline, -1)
+	var got []string
+	for _, step := range steps {
+		got = append(got, step[1]+" "+step[2]+" "+step[3])
+	}
+	want := []string{
+		"done Submitted 25 Nov 2026 09:00",
+		"done Triaged 25 Nov 2026 09:00",
+		"current Assigned 25 Nov 2026 10:30",
+		"upcoming In progress Not yet",
+		"upcoming Resolved Not yet",
+		"upcoming Closed Not yet",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("timeline steps are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

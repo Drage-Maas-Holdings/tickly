@@ -51,10 +51,10 @@ body {
 
 .bar-inner {
   box-sizing: border-box;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   gap: var(--space-6);
   align-items: center;
-  justify-content: space-between;
   max-width: 1440px;
   height: 56px;
   margin: 0 auto;
@@ -62,6 +62,7 @@ body {
 }
 
 .brand {
+  justify-self: start;
   font-size: 18px;
   font-weight: 700;
   text-decoration: none;
@@ -103,15 +104,73 @@ body {
   color: var(--muted);
 }
 
-.search .message {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin: var(--space-1) 0 0;
-  padding: 0;
+/* The search's message about a reference with no ticket, as a card in the bottom right
+corner. It stays until dismissed, and the poll never touches it. */
+.toast {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 20;
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--priority-high);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.toast-icon {
+  flex: none;
+  color: var(--priority-high);
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-text p {
+  margin: 0;
+}
+
+.toast-title {
+  font-weight: 600;
+}
+
+.toast-hint {
   color: var(--muted);
   font-size: 13px;
-  white-space: nowrap;
+}
+
+.toast-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  border: 0;
+}
+
+.toast-close:hover {
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .toast {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
 }
 
 .visually-hidden {
@@ -168,10 +227,6 @@ h2 {
   font-size: 14px;
 }
 
-.filters .filter-hidden {
-  visibility: hidden;
-}
-
 .toolbar {
   display: flex;
   gap: var(--space-3);
@@ -190,7 +245,7 @@ h2 {
 
 .segmented {
   display: inline-flex;
-  margin-left: auto;
+  margin-left: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -216,14 +271,193 @@ h2 {
   color: var(--text);
 }
 
-.mine-toggle {
-  min-height: 36px;
-  height: 36px;
+/* The navbar's filter pill: one icon per filter, each opening its choices on hover or focus. */
+.filter-pill {
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin: 0 0 0 auto;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
-.mine-toggle[aria-pressed="true"] {
-  border-color: var(--accent);
+.menu {
+  position: relative;
+}
+
+.menu-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 999px;
+}
+
+.menu:hover .menu-trigger,
+.menu:focus-within .menu-trigger {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.menu.is-on .menu-trigger {
   color: var(--accent);
+}
+
+.menu.is-on .menu-trigger::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.menu-panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 10;
+  min-width: 180px;
+  margin: 0;
+  padding: var(--space-2);
+  transform: translateX(-50%);
+}
+
+/* The pill sits at the toolbar's right edge, so its menus open leftwards from the icon. */
+.toolbar .menu-panel {
+  left: auto;
+  right: 0;
+  transform: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+/* Bridges the gap under the icon, so the menu stays open while the pointer crosses it. */
+.menu-panel::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 0;
+  right: 0;
+  height: 12px;
+}
+
+.menu:hover .menu-panel,
+.menu:focus-within .menu-panel {
+  display: block;
+}
+
+.menu-panel legend {
+  float: left;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.menu-panel label {
+  clear: both;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-panel label:hover {
+  background: var(--surface-raised);
+}
+
+.menu-panel input[type="radio"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.pill-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+  border-radius: 999px;
+}
+
+.pill-clear:hover {
+  background: var(--surface-raised);
+}
+
+.user {
+  justify-self: end;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.avatar.user-avatar {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.user-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.user-role {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 899px) {
+  .user-text {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .bar-inner {
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .bar-inner {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .search-field {
+    width: 100%;
+  }
 }
 
 .clear-filters {
@@ -553,8 +787,8 @@ table.tickets td.subject a::after {
   grid-template-columns: repeat(4, minmax(280px, 1fr));
   gap: var(--space-2);
   align-items: stretch;
-  /* The header, the padding above the toolbar, the toolbar, the filters and the loading bar. */
-  height: calc(100dvh - 206px);
+  /* The header, the padding above the toolbar, the toolbar and the loading bar. */
+  height: calc(100dvh - 155px);
   overflow-x: auto;
 }
 
@@ -767,15 +1001,94 @@ main:has(#ticket) {
   white-space: pre-wrap;
 }
 
-.timeline {
-  padding-left: var(--space-6);
+/* The ticket page's content sits in an outlined card, centred in the page. */
+.ticket-card {
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 
-.timeline .when {
+.ticket-card .back {
+  margin-top: 0;
+}
+
+/* The timeline: a dot per step joined by a line. Finished steps are green and joined by a
+solid line, the current step is a blue dot with a ring, and the steps still to come are
+grey and joined by a dashed line. */
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--space-6) 32px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 2px;
+  left: 9px;
+  border-left: 2px dashed var(--border);
+}
+
+.step.done:not(:last-child)::before {
+  border-left-style: solid;
+  border-left-color: var(--status-resolved);
+}
+
+.step-dot {
+  position: absolute;
+  top: 4px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.step.done .step-dot {
+  background: var(--status-resolved);
+}
+
+.step.current .step-dot {
+  top: 3px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--status-assigned);
+  box-shadow: 0 0 0 4px rgb(96 165 250 / 25%);
+}
+
+.step-name {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.step.upcoming .step-name {
   color: var(--muted);
-  margin-right: var(--space-2);
+}
+
+.step-when {
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
 }
 
 .back a {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
   color: var(--muted);
 }

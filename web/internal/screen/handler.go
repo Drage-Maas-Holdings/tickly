@@ -14,9 +14,17 @@ import (
 
 // server holds what every handler needs.
 type server struct {
-	api API
-	log *slog.Logger
-	now func() time.Time
+	api  API
+	log  *slog.Logger
+	now  func() time.Time
+	user User
+}
+
+// User is the staff member the navbar names. It comes from the server's config, because
+// there is no sign-in yet.
+type User struct {
+	Name string
+	Role string
 }
 
 // listData is what the list page's template shows.
@@ -39,6 +47,14 @@ type listData struct {
 	BoardURL   string
 	ClearURL   string
 	PollURL    string
+	Nav        navData
+}
+
+// navData is what the navbar shows: the user, and the search's message about a reference
+// with no ticket.
+type navData struct {
+	User    User
+	Message string
 }
 
 // badge is the "N new" link beside the heading, which opens the current view with no
@@ -68,13 +84,23 @@ type ticketData struct {
 	Ticket Ticket
 	Move   *nextMove
 	Reason string
+	Steps  []timelineStep
+	Nav    navData
+}
+
+// timelineStep is one dot on the ticket's timeline. State is "done" for a status the ticket
+// has passed, "current" for the one it is in, and "upcoming" for one still to come.
+type timelineStep struct {
+	State string
+	Name  string
+	When  string
 }
 
 // New returns the staff screen's handler. The API it calls is the screen's only source of
 // data, and the browser never sees the staff token. Cross-site posts are refused, because
 // another site's page must not move a ticket from a staff member's browser.
-func New(api API, log *slog.Logger, now func() time.Time) http.Handler {
-	s := &server{api: api, log: log, now: now}
+func New(api API, log *slog.Logger, now func() time.Time, user User) http.Handler {
+	s := &server{api: api, log: log, now: now, user: user}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
@@ -109,6 +135,7 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 		var tickets []Ticket
 		if tickets, err = s.api.ListTickets(r.Context(), data.Filter); err == nil {
 			fillView(&data, since, tickets)
+			data.Nav = s.listNav(data)
 			s.render(w, status, "list", data)
 			return
 		}
@@ -117,6 +144,7 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 	data.Down = true
 	data.Banner = banner{Text: apiDownBanner}
 	fillView(&data, 0, nil)
+	data.Nav = s.listNav(data)
 	s.render(w, status, "list", data)
 }
 
@@ -221,6 +249,16 @@ func fillView(data *listData, since int64, tickets []Ticket) {
 	}
 }
 
+// listNav is the navbar for the list page, with the search's message if there is one.
+func (s *server) listNav(data listData) navData {
+	return navData{User: s.user, Message: data.Message}
+}
+
+// ticketNav is the navbar for a ticket page.
+func (s *server) ticketNav() navData {
+	return navData{User: s.user}
+}
+
 // boardColumns groups the tickets into the four open columns, in life order, and keeps the
 // API's newest-first order inside each. Submitted and closed tickets have no column.
 func boardColumns(tickets []Ticket) []column {
@@ -284,7 +322,9 @@ func (s *server) ticket(w http.ResponseWriter, r *http.Request) {
 		s.apiFailed(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "ticketPage", newTicketData(ticket, ""))
+	data := newTicketData(ticket, "")
+	data.Nav = s.ticketNav()
+	s.render(w, http.StatusOK, "ticketPage", data)
 }
 
 // move makes the ticket page's move and answers with the ticket as it stands, or with the
@@ -323,17 +363,40 @@ func (s *server) move(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, "ticket", data)
 		return
 	}
+	data.Nav = s.ticketNav()
 	s.render(w, http.StatusOK, "ticketPage", data)
 }
 
 // newTicketData builds the ticket section's data with the next move the ticket's status
 // allows, and the reason to show above it when the API refused the last move.
 func newTicketData(ticket Ticket, reason string) ticketData {
-	data := ticketData{Ticket: ticket, Reason: reason}
+	data := ticketData{Ticket: ticket, Reason: reason, Steps: timelineSteps(ticket)}
 	if move, ok := nextMoveFor(ticket.Status); ok {
 		data.Move = &move
 	}
 	return data
+}
+
+// timelineSteps lists the ticket's events in order as finished steps, with the last as the
+// current one, then the statuses it has still to reach, in life order. A closed ticket has
+// no current step, because nothing comes after closed.
+func timelineSteps(ticket Ticket) []timelineStep {
+	steps := make([]timelineStep, 0, len(statusOrder))
+	for _, event := range ticket.Events {
+		steps = append(steps, timelineStep{State: "done", Name: statusName(event.Status), When: event.At.Format("2 Jan 2006 15:04")})
+	}
+	if len(steps) > 0 && ticket.Status != "closed" {
+		steps[len(steps)-1].State = "current"
+	}
+	for i, status := range statusOrder {
+		if status != ticket.Status {
+			continue
+		}
+		for _, next := range statusOrder[i+1:] {
+			steps = append(steps, timelineStep{State: "upcoming", Name: statusName(next), When: "Not yet"})
+		}
+	}
+	return steps
 }
 
 // search opens the ticket page for a reference such as TKT-0001, in any case, or for a bare
