@@ -8,6 +8,7 @@
 {{template "header"}}
 <main>
   {{template "banner" .Banner}}
+  {{if .Message}}<p class="message" role="status">{{.Message}}</p>{{end}}
   <h1>Tickets {{template "badge" .Badge}}</h1>
   {{template "view" .}}
 </main>

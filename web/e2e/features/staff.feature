@@ -81,3 +81,8 @@ Feature: The staff web screen
     When the ticket is assigned through the API
     And I press Assign to me
     Then I see the API's reason and the status Assigned
+
+  Scenario: A missing ticket's message stays
+    When I open the screen
+    And I search for "TKT-0099"
+    Then "No ticket TKT-0099" shows, and 12 seconds later it still shows

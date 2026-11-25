@@ -21,7 +21,6 @@
 
 {{define "view"}}
   <div id="view" hx-get="{{.PollURL}}" hx-trigger="every 10s" hx-target="#view" hx-select="#view" hx-swap="outerHTML">
-    {{if .Message}}<p class="message" role="status">{{.Message}}</p>{{end}}
     <nav class="views" aria-label="Views">
       <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if not .Board}} aria-current="page"{{end}}>List</a>
       <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if .Board}} aria-current="page"{{end}}>Board</a>

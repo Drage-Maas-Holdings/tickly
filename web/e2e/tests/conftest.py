@@ -514,3 +514,10 @@ def banner_shows_and_rows_stay(page):
 @then("within 12 seconds the banner is gone")
 def banner_gone(page):
     expect(page.locator("#banner")).to_be_empty(timeout=12000)
+
+
+@then(parsers.parse('"{message}" shows, and 12 seconds later it still shows'))
+def message_stays(page, message):
+    expect(page.locator(".message")).to_have_text(message)
+    page.wait_for_timeout(12000)
+    expect(page.locator(".message")).to_have_text(message)
