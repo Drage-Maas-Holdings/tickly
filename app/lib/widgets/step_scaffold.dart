@@ -13,6 +13,7 @@ class StepScaffold extends StatelessWidget {
     required this.primary,
     required this.onClose,
     this.onBack,
+    this.backEnabled = true,
   });
 
   /// Which step this is, from 1.
@@ -38,6 +39,9 @@ class StepScaffold extends StatelessWidget {
 
   /// What Back does. Steps without it leave the button out.
   final VoidCallback? onBack;
+
+  /// Whether Back responds. It stays on screen, disabled, while a send runs.
+  final bool backEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +103,7 @@ class StepScaffold extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     key: const Key('back-button'),
-                    onPressed: onBack,
+                    onPressed: backEnabled ? onBack : null,
                     child: const Text('Back'),
                   ),
                 ),

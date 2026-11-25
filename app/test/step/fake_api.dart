@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -33,7 +34,11 @@ const _teams = {
 
 /// An API that keeps its tickets in memory, as the backend's memory store does.
 class FakeTicketsApi {
-  FakeTicketsApi({this.unreachable = false, this.takeTickets = true});
+  FakeTicketsApi({
+    this.unreachable = false,
+    this.takeTickets = true,
+    bool holdSend = false,
+  }) : _hold = holdSend ? Completer<void>() : null;
 
   static const _at = '2026-11-24T09:00:00Z';
 
@@ -42,6 +47,9 @@ class FakeTicketsApi {
 
   /// The API lists tickets but every submit fails as a connection would.
   final bool takeTickets;
+
+  /// Set while a submit waits for [release].
+  final Completer<void>? _hold;
 
   final List<Map<String, Object?>> _tickets = [];
   int? _refuseStatus;
@@ -53,6 +61,9 @@ class FakeTicketsApi {
     token: 'req-token',
     client: MockClient(_answer),
   );
+
+  /// Lets a held submit answer.
+  void release() => _hold?.complete();
 
   /// Refuses every submitted ticket with this problem details answer.
   void refuse({
@@ -129,6 +140,7 @@ class FakeTicketsApi {
       if (request.url.pathSegments.last == 'close') {
         return _close(request.url);
       }
+      await _hold?.future;
       return _create(request);
     }
     final id = _idIn(request.url);

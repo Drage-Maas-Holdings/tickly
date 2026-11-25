@@ -53,6 +53,12 @@ import './step/staff_move_it_to.dart';
 import './step/i_pull_down.dart';
 import './step/i_see_as_its_status.dart';
 import './step/i_see_an_event.dart';
+import './step/i_go_back.dart';
+import './step/i_see_on_the_open_tab.dart';
+import './step/the_api_holds_a_sent_ticket_until_released.dart';
+import './step/i_send_the_ticket.dart';
+import './step/the_button_is_disabled.dart';
+import './step/the_api_answers.dart';
 import './step/the_api_refuses_tickets_with422_and.dart';
 import './step/the_snackbar_shows.dart';
 import './step/the_api_cannot_be_reached.dart';
@@ -214,6 +220,25 @@ void main() {
       await iPullDown(tester);
       await iSeeAsItsStatus(tester, 'Assigned');
       await iSeeAnEvent(tester, 'Assigned');
+    });
+    testWidgets('''A viewed ticket is listed when I go back''', (tester) async {
+      await theApiHasNoTickets(tester);
+      await theAppStarts(tester);
+      await iSubmitInWithPriority(tester, 'Printer jams', 'Hardware', 'High');
+      await iPress(tester, 'View ticket');
+      await iGoBack(tester);
+      await iSeeOnTheOpenTab(tester, 'Printer jams');
+    });
+    testWidgets('''Back is disabled while sending''', (tester) async {
+      await theApiHoldsASentTicketUntilReleased(tester);
+      await theAppStarts(tester);
+      await iStartANewTicket(tester);
+      await iEnterAndPressNext(tester, 'Printer jams');
+      await iPickAndAndPressNext(tester, 'Hardware', 'High');
+      await iSendTheTicket(tester);
+      await theButtonIsDisabled(tester, 'Back');
+      await theApiAnswers(tester);
+      await iSeeText(tester, 'Ticket sent');
     });
     testWidgets('''A refused ticket shows the API's reason''', (tester) async {
       await theApiRefusesTicketsWith422And(

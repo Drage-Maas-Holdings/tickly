@@ -132,14 +132,9 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
 
   void _back() {
     setState(() {
-      if (_step == 0) {
-        _step = 2;
-        _returnToReview = false;
-      } else {
-        _step -= 1;
-        _categoryError = null;
-        _priorityError = null;
-      }
+      _step -= 1;
+      _categoryError = null;
+      _priorityError = null;
     });
   }
 
@@ -218,7 +213,7 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _step > 0) _back();
+        if (!didPop && _step > 0 && !_sending) _back();
       },
       child: StepScaffold(
         step: _step + 1,
@@ -235,6 +230,7 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
         },
         onClose: _close,
         onBack: _step == 0 ? null : _back,
+        backEnabled: !_sending,
         primary: _primaryAction(),
         body: switch (_step) {
           0 => _detailsStep(),
@@ -536,47 +532,54 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
   Widget _confirmation(Ticket ticket) {
     final theme = Theme.of(context);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.check_circle_outline,
-                  size: 64,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: 16),
-                Text('Ticket sent', style: theme.textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                Text(ticket.reference, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 32),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    key: const Key('view-ticket-button'),
-                    onPressed: () => Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            TicketPage(api: widget.api, id: ticket.id),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(true);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 64,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Ticket sent', style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: 8),
+                  Text(ticket.reference, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      key: const Key('view-ticket-button'),
+                      onPressed: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TicketPage(api: widget.api, id: ticket.id),
+                        ),
+                        result: true,
                       ),
+                      child: const Text('View ticket'),
                     ),
-                    child: const Text('View ticket'),
                   ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    key: const Key('done-button'),
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Done'),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      key: const Key('done-button'),
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: const Text('Done'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

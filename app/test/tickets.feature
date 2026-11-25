@@ -124,6 +124,25 @@ Feature: Tickets
     Then I see {'Assigned'} as its status
     And I see an {'Assigned'} event
 
+  Scenario: A viewed ticket is listed when I go back
+    Given the API has no tickets
+    When the app starts
+    And I submit {'Printer jams'} in {'Hardware'} with priority {'High'}
+    And I press {'View ticket'}
+    And I go back
+    Then I see {'Printer jams'} on the Open tab
+
+  Scenario: Back is disabled while sending
+    Given the API holds a sent ticket until released
+    When the app starts
+    And I start a new ticket
+    And I enter {'Printer jams'} and press Next
+    And I pick {'Hardware'} and {'High'} and press Next
+    And I send the ticket
+    Then the {'Back'} button is disabled
+    When the API answers
+    Then I see {'Ticket sent'} text
+
   Scenario: A refused ticket shows the API's reason
     Given the API refuses tickets with 422 {'Unprocessable Content'} and {'the subject must be 1 to 200 characters'}
     When the app starts
