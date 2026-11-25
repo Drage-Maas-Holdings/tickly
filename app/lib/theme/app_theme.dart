@@ -105,7 +105,7 @@ class TicklyColors extends ThemeExtension<TicklyColors> {
 /// The app's theme for one brightness, built from the shared seed.
 ThemeData appTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF14B8A6),
+    seedColor: const Color(0xFF614FEA),
     brightness: brightness,
   );
   final radius = BorderRadius.circular(12);

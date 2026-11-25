@@ -99,7 +99,8 @@ class _TicketsPageState extends State<TicketsPage> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar.large(
+            SliverAppBar(
+              pinned: true,
               title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
