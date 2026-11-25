@@ -408,3 +408,20 @@ func TestPageShowsTheBannerWhenTheAPIIsDown(t *testing.T) {
 		t.Errorf("the page shows rows although the API is down:\n%s", body)
 	}
 }
+
+// TestFilterChangePushesAnAddressWithoutSince pins the address bar to the view and filters
+// only, so a reload or a shared link restarts the badge's count.
+func TestFilterChangePushesAnAddressWithoutSince(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 2, Reference: "TKT-0002", Subject: "Cannot sign in", Team: "Field support"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Team: "Field support"},
+	}}
+	request := httptest.NewRequest(http.MethodGet, "/?view=board&team=Field+support&since=2", nil)
+	request.Header.Set("HX-Request", "true")
+	recorder := httptest.NewRecorder()
+	newScreen(t, api).ServeHTTP(recorder, request)
+
+	if got, want := recorder.Header().Get("HX-Push-Url"), "/?team=Field+support&view=board"; got != want {
+		t.Errorf("HX-Push-Url is %q, want %q", got, want)
+	}
+}

@@ -98,6 +98,15 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 	if board {
 		filter.Status = ""
 	}
+	if r.Header.Get("HX-Request") == "true" {
+		// The address bar holds the view and filters, never since, so a reload or a shared
+		// link restarts the badge's count. This header overrides hx-push-url="true".
+		view := ""
+		if board {
+			view = "board"
+		}
+		w.Header().Set("HX-Push-Url", viewURL(view, filter, 0))
+	}
 	data := listData{
 		Filter:     filter,
 		Board:      board,
