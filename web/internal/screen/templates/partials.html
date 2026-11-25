@@ -180,6 +180,8 @@ document.addEventListener("keydown", function (event) {
 {{define "ticket"}}
 <section id="ticket">
   {{if .Reason}}<p class="reason" role="alert">{{.Reason}}</p>{{end}}
+  <div class="ticket-columns">
+  <div class="ticket-side">
   <dl class="facts">
     <dt>Status</dt><dd class="status">{{statusPill .Ticket.Status}}</dd>
     <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
@@ -197,6 +199,8 @@ document.addEventListener("keydown", function (event) {
     <button type="submit">{{.Label}}</button>
   </form>
   {{end}}
+  </div>
+  <div class="ticket-main">
   <h2>Description</h2>
   <p class="description">{{.Ticket.Description}}</p>
   {{if .Ticket.ResolutionNote}}
@@ -209,5 +213,7 @@ document.addEventListener("keydown", function (event) {
     <li><span class="when">{{.At.Format "2 Jan 2006 15:04"}}</span> {{statusPill .Status}}</li>
     {{end}}
   </ol>
+  </div>
+  </div>
 </section>
 {{end}}
