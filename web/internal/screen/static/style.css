@@ -720,6 +720,10 @@ main:has(.board) {
   margin: 0;
 }
 
+main:has(#ticket) {
+  max-width: 1120px;
+}
+
 .ticket-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
