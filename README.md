@@ -26,7 +26,7 @@ These steps take one ticket from Submitted to Closed against the dev API and the
 3. Deploy both to runner's k3s: `make deploy`.
 4. Serve both over the tailnet until you stop it: `make dev`. The API answers on `DEV_PORT`, 8114, and the screen on `STAFF_DEV_PORT`, 8116.
 5. Start the app on the phone: `make run`. It builds the API address from `DEV_PORT` and passes `REQUESTER_TOKEN` from `.env` to the app as `API_TOKEN`.
-6. Start a new ticket. Step 1 takes the subject "Printer jams" and a description, step 2 the category Hardware and the priority High, and step 3 shows the summary with Send. The app returns to the list with the ticket's reference, such as `TKT-0001`, shown as Triaged.
+6. Start a new ticket. Step 1 takes the subject "Printer jams" and a description, step 2 the category Hardware and the priority High, and step 3 shows the summary with Send. After sending, a confirmation shows "Ticket sent" and the ticket's reference, such as `TKT-0001`, with View ticket and Done buttons.
 7. Open the ticket in the app. It shows its status, its team and its timeline, which starts with Submitted and Triaged.
 
 Open the staff screen at `https://runner.tail9f6fa3.ts.net:8116`. It shows every ticket, newest first, and the ticket is there.
