@@ -7,9 +7,11 @@
 <body>
 {{template "header" .Nav}}
 <main>
+  <div class="ticket-card">
   <p class="back"><a href="/">All tickets</a></p>
   <h1><span class="reference">{{.Ticket.Reference}}</span> {{.Ticket.Subject}}</h1>
   {{template "ticket" .}}
+  </div>
 </main>
 </body>
 </html>{{end}}

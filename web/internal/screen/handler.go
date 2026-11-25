@@ -84,7 +84,16 @@ type ticketData struct {
 	Ticket Ticket
 	Move   *nextMove
 	Reason string
+	Steps  []timelineStep
 	Nav    navData
+}
+
+// timelineStep is one dot on the ticket's timeline. State is "done" for a status the ticket
+// has passed, "current" for the one it is in, and "upcoming" for one still to come.
+type timelineStep struct {
+	State string
+	Name  string
+	When  string
 }
 
 // New returns the staff screen's handler. The API it calls is the screen's only source of
@@ -361,11 +370,33 @@ func (s *server) move(w http.ResponseWriter, r *http.Request) {
 // newTicketData builds the ticket section's data with the next move the ticket's status
 // allows, and the reason to show above it when the API refused the last move.
 func newTicketData(ticket Ticket, reason string) ticketData {
-	data := ticketData{Ticket: ticket, Reason: reason}
+	data := ticketData{Ticket: ticket, Reason: reason, Steps: timelineSteps(ticket)}
 	if move, ok := nextMoveFor(ticket.Status); ok {
 		data.Move = &move
 	}
 	return data
+}
+
+// timelineSteps lists the ticket's events in order as finished steps, with the last as the
+// current one, then the statuses it has still to reach, in life order. A closed ticket has
+// no current step, because nothing comes after closed.
+func timelineSteps(ticket Ticket) []timelineStep {
+	steps := make([]timelineStep, 0, len(statusOrder))
+	for _, event := range ticket.Events {
+		steps = append(steps, timelineStep{State: "done", Name: statusName(event.Status), When: event.At.Format("2 Jan 2006 15:04")})
+	}
+	if len(steps) > 0 && ticket.Status != "closed" {
+		steps[len(steps)-1].State = "current"
+	}
+	for i, status := range statusOrder {
+		if status != ticket.Status {
+			continue
+		}
+		for _, next := range statusOrder[i+1:] {
+			steps = append(steps, timelineStep{State: "upcoming", Name: statusName(next), When: "Not yet"})
+		}
+	}
+	return steps
 }
 
 // search opens the ticket page for a reference such as TKT-0001, in any case, or for a bare

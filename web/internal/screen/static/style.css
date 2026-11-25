@@ -1001,13 +1001,89 @@ main:has(#ticket) {
   white-space: pre-wrap;
 }
 
-.timeline {
-  padding-left: var(--space-6);
+/* The ticket page's content sits in an outlined card, centred in the page. */
+.ticket-card {
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 
-.timeline .when {
+.ticket-card .back {
+  margin-top: 0;
+}
+
+/* The timeline: a dot per step joined by a line. Finished steps are green and joined by a
+solid line, the current step is a blue dot with a ring, and the steps still to come are
+grey and joined by a dashed line. */
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--space-6) 32px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 2px;
+  left: 9px;
+  border-left: 2px dashed var(--border);
+}
+
+.step.done:not(:last-child)::before {
+  border-left-style: solid;
+  border-left-color: var(--status-resolved);
+}
+
+.step-dot {
+  position: absolute;
+  top: 4px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.step.done .step-dot {
+  background: var(--status-resolved);
+}
+
+.step.current .step-dot {
+  top: 3px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--status-assigned);
+  box-shadow: 0 0 0 4px rgb(96 165 250 / 25%);
+}
+
+.step-name {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.step.upcoming .step-name {
   color: var(--muted);
-  margin-right: var(--space-2);
+}
+
+.step-when {
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
 }
 
 .back a {

@@ -792,31 +792,44 @@ func listBody(t *testing.T, body string) string {
 	return body[start:end]
 }
 
-func TestTicketPageShowsStatusPillsInTheTimeline(t *testing.T) {
+// TestTicketPageTimelineMarksDoneCurrentAndUpcomingSteps checks that the timeline shows each
+// event as a finished step with its time, the ticket's status as the current step, and the
+// statuses still to come as upcoming steps with no time.
+func TestTicketPageTimelineMarksDoneCurrentAndUpcomingSteps(t *testing.T) {
 	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	api := &fakeAPI{tickets: []screen.Ticket{{
 		ID:        1,
 		Reference: "TKT-0001",
 		Subject:   "Printer jams",
-		Status:    "triaged",
+		Status:    "assigned",
 		Events: []screen.Event{
 			{Status: "submitted", At: at},
-			{Status: "triaged", At: at.Add(time.Hour)},
+			{Status: "triaged", At: at},
+			{Status: "assigned", At: at.Add(90 * time.Minute)},
 		},
 	}}}
-	recorder := get(t, newScreen(t, api), "/tickets/1")
-	body := recorder.Body.String()
+	body := get(t, newScreen(t, api), "/tickets/1").Body.String()
 	start := strings.Index(body, `id="timeline"`)
 	if start < 0 {
 		t.Fatal("page has no timeline")
 	}
 	timeline := body[start:]
-	for _, want := range []string{
-		`<span class="pill status-submitted">Submitted</span>`,
-		`<span class="pill status-triaged">Triaged</span>`,
-	} {
-		if !strings.Contains(timeline, want) {
-			t.Errorf("timeline lacks %s", want)
-		}
+	timeline = timeline[:strings.Index(timeline, "</ol>")]
+
+	steps := regexp.MustCompile(`(?s)<li class="step (\w+)">.*?<span class="step-name">([^<]+)</span>.*?<span class="step-when">([^<]*)</span>`).FindAllStringSubmatch(timeline, -1)
+	var got []string
+	for _, step := range steps {
+		got = append(got, step[1]+" "+step[2]+" "+step[3])
+	}
+	want := []string{
+		"done Submitted 25 Nov 2026 09:00",
+		"done Triaged 25 Nov 2026 09:00",
+		"current Assigned 25 Nov 2026 10:30",
+		"upcoming In progress Not yet",
+		"upcoming Resolved Not yet",
+		"upcoming Closed Not yet",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("timeline steps are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
