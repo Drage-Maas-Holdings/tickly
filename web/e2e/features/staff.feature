@@ -92,14 +92,13 @@ Feature: The staff web screen
     And the board still shows
     And Clear filters is gone
 
-  Scenario: The board hides the status filter in place
+  Scenario: The board leaves out the status filter
     Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
     When I open the screen
     And I pick team Field support and status Triaged
     And I switch to Board
-    Then the Status filter is hidden
+    Then the Status filter is gone
     And the Team filter reads Field support
-    And the Team filter has not moved
 
   Scenario: Working a ticket to Closed
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
@@ -141,4 +140,4 @@ Feature: The staff web screen
   Scenario: A missing ticket's message stays
     When I open the screen
     And I search for "TKT-0099"
-    Then "No ticket TKT-0099" shows in the header's search form, and 12 seconds later it still shows
+    Then "No ticket TKT-0099" shows in a card at the bottom right, and 12 seconds later it still shows

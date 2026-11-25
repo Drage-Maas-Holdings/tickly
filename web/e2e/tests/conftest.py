@@ -218,8 +218,7 @@ def press(page, label):
 
 def menu(page, name):
     """The filter pill's menu whose icon is labelled name."""
-    # By CSS, not role: the board hides the Status menu with visibility, which takes it out
-    # of the accessibility tree.
+    # By CSS, not role, so a closed menu's choices are found too.
     return page.locator(f'#filters .menu:has(> .menu-trigger[aria-label="{name}"])')
 
 
@@ -424,7 +423,6 @@ def no_apply_button(page):
 
 @when("I switch to Board")
 def switched_to_board(page, scenario):
-    scenario["team_x"] = menu(page, "Team").bounding_box()["x"]
     page.get_by_role("link", name="Board").click()
     expect(page.locator(".board")).to_be_visible()
     expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
@@ -445,17 +443,9 @@ def board_still_shows(page):
     expect(page.locator(".board")).to_be_visible()
 
 
-@then("the Status filter is hidden")
-def status_filter_hidden(page):
-    status = menu(page, "Status")
-    expect(status).to_have_count(1)
-    expect(status).to_have_css("visibility", "hidden")
-
-
-@then("the Team filter has not moved")
-def team_filter_has_not_moved(page, scenario):
-    moved = menu(page, "Team").bounding_box()["x"] - scenario["team_x"]
-    assert abs(moved) < 1, f"the Team filter moved {moved}px"
+@then("the Status filter is gone")
+def status_filter_gone(page):
+    expect(menu(page, "Status")).to_have_count(0)
 
 
 @when(parsers.parse('I click the Team cell of the "{subject}" row'))
@@ -648,7 +638,7 @@ def no_rows_request(scenario):
 def board_and_filter_kept(page):
     assert "view=board" in page.url
     expect(page.locator(".board")).to_be_visible()
-    expect(menu(page, "Status")).to_have_css("visibility", "hidden")
+    expect(menu(page, "Status")).to_have_count(0)
     expect(choice(page, "Team", "Field support")).to_be_checked()
     expect(page.locator('section[data-column="triaged"]')).to_contain_text("Printer jams")
 
@@ -724,9 +714,9 @@ def banner_gone(page):
     expect(page.locator("#banner")).to_be_empty(timeout=12000)
 
 
-@then(parsers.parse('"{message}" shows in the header\'s search form, and 12 seconds later it still shows'))
+@then(parsers.parse('"{message}" shows in a card at the bottom right, and 12 seconds later it still shows'))
 def message_stays(page, message):
-    slot = page.locator("header form.search .message")
+    slot = page.locator(".toast .toast-title")
     expect(slot).to_have_text(message)
     page.wait_for_timeout(12000)
     expect(slot).to_have_text(message)

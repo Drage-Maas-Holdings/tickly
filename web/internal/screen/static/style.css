@@ -104,15 +104,73 @@ body {
   color: var(--muted);
 }
 
-.search .message {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin: var(--space-1) 0 0;
-  padding: 0;
+/* The search's message about a reference with no ticket, as a card in the bottom right
+corner. It stays until dismissed, and the poll never touches it. */
+.toast {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 20;
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--priority-high);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.toast-icon {
+  flex: none;
+  color: var(--priority-high);
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-text p {
+  margin: 0;
+}
+
+.toast-title {
+  font-weight: 600;
+}
+
+.toast-hint {
   color: var(--muted);
   font-size: 13px;
-  white-space: nowrap;
+}
+
+.toast-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  border: 0;
+}
+
+.toast-close:hover {
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .toast {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
 }
 
 .visually-hidden {
@@ -167,10 +225,6 @@ h2 {
   border-radius: var(--radius-sm);
   font: inherit;
   font-size: 14px;
-}
-
-.filters .filter-hidden {
-  visibility: hidden;
 }
 
 .toolbar {

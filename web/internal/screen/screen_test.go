@@ -79,6 +79,19 @@ func TestNavbarShowsTheUserAndSearchAndTheToolbarThePill(t *testing.T) {
 	}
 }
 
+// TestBoardPillLeavesOutStatus checks that the board's filter pill has no Status menu, since
+// the board's columns are the statuses, while the list's pill keeps it.
+func TestBoardPillLeavesOutStatus(t *testing.T) {
+	handler := newScreen(t, &fakeAPI{})
+
+	if body := get(t, handler, "/?view=board").Body.String(); strings.Contains(body, `name="status"`) {
+		t.Errorf("the board's pill has a Status menu:\n%s", body)
+	}
+	if body := get(t, handler, "/").Body.String(); !strings.Contains(body, `name="status"`) {
+		t.Errorf("the list's pill has no Status menu:\n%s", body)
+	}
+}
+
 func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	recorder := httptest.NewRecorder()
