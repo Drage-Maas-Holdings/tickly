@@ -30,25 +30,29 @@ import './step/i_see_a_button_in_the_empty_state.dart';
 import './step/the_api_has20_tickets.dart';
 import './step/i_scroll_to_the_end.dart';
 import './step/the_last_cards_bottom_is_above_the_new_ticket_buttons_top.dart';
-import './step/the_api_has_submitted_and_triaged_at.dart';
+import './step/the_api_has_assigned_to.dart';
 import './step/i_open.dart';
-import './step/i_see_as_its_status.dart';
+import './step/the_progress_step_is_current.dart';
+import './step/i_see_above.dart';
 import './step/appears_above_in_the_timeline.dart';
 import './step/i_see_in_the_timeline.dart';
+import './step/the_api_has_in.dart';
+import './step/i_tap.dart';
+import './step/the_clipboard_holds.dart';
 import './step/i_am_viewing_in.dart';
 import './step/staff_move_it_to.dart';
 import './step/i_pull_down.dart';
+import './step/i_see_as_its_status.dart';
 import './step/i_see_an_event.dart';
 import './step/the_api_refuses_tickets_with422_and.dart';
 import './step/i_submit_a_ticket.dart';
 import './step/the_api_cannot_be_reached.dart';
-import './step/the_api_has_assigned_to.dart';
+import './step/i_see_under.dart';
 import './step/the_api_has_resolved_with.dart';
 import './step/i_open_the_tab.dart';
 import './step/the_api_has_resolved.dart';
 import './step/i_confirm_the_close.dart';
 import './step/i_cancel_the_close.dart';
-import './step/the_api_has_in.dart';
 import './step/i_see_no_button.dart';
 
 void main() {
@@ -125,18 +129,25 @@ void main() {
       await iScrollToTheEnd(tester);
       await theLastCardsBottomIsAboveTheNewTicketButtonsTop(tester);
     });
-    testWidgets('''A ticket shows its team and timeline''', (tester) async {
-      await theApiHasSubmittedAndTriagedAt(
-        tester,
-        'Printer jams',
-        '2026-11-24T09:00:00Z',
-      );
+    testWidgets('''A ticket's detail leads with its status''', (tester) async {
+      await theApiHasAssignedTo(tester, 'Printer jams', 'Demo staff');
       await theAppStarts(tester);
       await iOpen(tester, 'Printer jams');
-      await iSeeAsItsStatus(tester, 'Triaged');
-      await iSeeText(tester, 'Field support');
-      await appearsAboveInTheTimeline(tester, 'Submitted', 'Triaged');
+      await iSeeText(tester, 'Printer jams');
+      await iSeeAChip(tester, 'Assigned');
+      await theProgressStepIsCurrent(tester, 'Assigned');
+      await iSeeAbove(tester, 'Team', 'Field support');
+      await appearsAboveInTheTimeline(tester, 'Assigned', 'Triaged');
+      await appearsAboveInTheTimeline(tester, 'Triaged', 'Submitted');
       await iSeeInTheTimeline(tester, '24 November 2026, 09:00');
+    });
+    testWidgets('''Tapping the reference copies it''', (tester) async {
+      await theApiHasIn(tester, 'Printer jams', 'Triaged');
+      await theAppStarts(tester);
+      await iOpen(tester, 'Printer jams');
+      await iTap(tester, 'TKT-0001');
+      await theClipboardHolds(tester, 'TKT-0001');
+      await iSeeText(tester, 'Copied');
     });
     testWidgets('''Pulling down shows a move staff have made''', (
       tester,
@@ -172,7 +183,7 @@ void main() {
       await theApiHasAssignedTo(tester, 'Printer jams', 'Demo staff');
       await theAppStarts(tester);
       await iOpen(tester, 'Printer jams');
-      await iSeeText(tester, 'Assigned to Demo staff');
+      await iSeeUnder(tester, 'Demo staff', 'Assigned to');
     });
     testWidgets('''A resolved ticket shows its resolution note''', (
       tester,
@@ -193,7 +204,7 @@ void main() {
       await theAppStarts(tester);
       await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
-      await iPress(tester, 'Close');
+      await iPress(tester, 'Close ticket');
       await iConfirmTheClose(tester);
       await iSeeAsItsStatus(tester, 'Closed');
       await iSeeInTheTimeline(tester, 'Closed');
@@ -205,7 +216,7 @@ void main() {
       await theAppStarts(tester);
       await iOpenTheTab(tester, 'Resolved');
       await iOpen(tester, 'Printer jams');
-      await iPress(tester, 'Close');
+      await iPress(tester, 'Close ticket');
       await iCancelTheClose(tester);
       await iSeeAsItsStatus(tester, 'Resolved');
     });
@@ -213,7 +224,7 @@ void main() {
       await theApiHasIn(tester, 'Printer jams', 'In progress');
       await theAppStarts(tester);
       await iOpen(tester, 'Printer jams');
-      await iSeeNoButton(tester, 'Close');
+      await iSeeNoButton(tester, 'Close ticket');
     });
   });
 }

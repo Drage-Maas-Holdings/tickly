@@ -61,14 +61,25 @@ Feature: Tickets
     And I scroll to the end
     Then the last card's bottom is above the New ticket button's top
 
-  Scenario: A ticket shows its team and timeline
-    Given the API has {'Printer jams'} submitted and triaged at {'2026-11-24T09:00:00Z'}
+  Scenario: A ticket's detail leads with its status
+    Given the API has {'Printer jams'} assigned to {'Demo staff'}
     When the app starts
     And I open {'Printer jams'}
-    Then I see {'Triaged'} as its status
-    And I see {'Field support'} text
-    And {'Submitted'} appears above {'Triaged'} in the timeline
+    Then I see {'Printer jams'} text
+    And I see a {'Assigned'} chip
+    And the progress step {'Assigned'} is current
+    And I see {'Team'} above {'Field support'}
+    And {'Assigned'} appears above {'Triaged'} in the timeline
+    And {'Triaged'} appears above {'Submitted'} in the timeline
     And I see {'24 November 2026, 09:00'} in the timeline
+
+  Scenario: Tapping the reference copies it
+    Given the API has {'Printer jams'} in {'Triaged'}
+    When the app starts
+    And I open {'Printer jams'}
+    And I tap {'TKT-0001'}
+    Then the clipboard holds {'TKT-0001'}
+    And I see {'Copied'} text
 
   Scenario: Pulling down shows a move staff have made
     Given I am viewing {'Printer jams'} in {'Triaged'}
@@ -93,7 +104,7 @@ Feature: Tickets
     Given the API has {'Printer jams'} assigned to {'Demo staff'}
     And the app starts
     When I open {'Printer jams'}
-    Then I see {'Assigned to Demo staff'} text
+    Then I see {'Demo staff'} under {'Assigned to'}
 
   Scenario: A resolved ticket shows its resolution note
     Given the API has {'Printer jams'} resolved with {'Replaced the fuser.'}
@@ -108,7 +119,7 @@ Feature: Tickets
     And the app starts
     When I open the {'Resolved'} tab
     And I open {'Printer jams'}
-    And I press {'Close'}
+    And I press {'Close ticket'}
     And I confirm the close
     Then I see {'Closed'} as its status
     And I see {'Closed'} in the timeline
@@ -118,7 +129,7 @@ Feature: Tickets
     And the app starts
     When I open the {'Resolved'} tab
     And I open {'Printer jams'}
-    And I press {'Close'}
+    And I press {'Close ticket'}
     And I cancel the close
     Then I see {'Resolved'} as its status
 
@@ -126,4 +137,4 @@ Feature: Tickets
     Given the API has {'Printer jams'} in {'In progress'}
     And the app starts
     When I open {'Printer jams'}
-    Then I see no {'Close'} button
+    Then I see no {'Close ticket'} button

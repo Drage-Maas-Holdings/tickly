@@ -12,12 +12,16 @@ class StatusChip extends StatelessWidget {
     super.key,
     required this.status,
     this.size = StatusChipSize.small,
+    this.labelKey,
   });
 
   /// The API's status key.
   final String status;
 
   final StatusChipSize size;
+
+  /// A key for the label, for tests that read the status text.
+  final Key? labelKey;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +42,7 @@ class StatusChip extends StatelessWidget {
         color: colors.statusBackground(status),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(statusNames[status] ?? status, style: style),
+      child: Text(statusNames[status] ?? status, key: labelKey, style: style),
     );
   }
 }
