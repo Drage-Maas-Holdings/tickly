@@ -42,11 +42,10 @@ type listData struct {
 }
 
 // badge is the "N new" link beside the heading, which opens the current view with no
-// filters. The poll sends a copy out of band.
+// filters. It sits inside #view, so every poll and filter answer swaps it.
 type badge struct {
 	New int
 	URL string
-	OOB bool
 }
 
 // banner is the page's message about the API. It reads the retry line while the API cannot
@@ -168,7 +167,7 @@ func (s *server) openedSince(r *http.Request) (int64, error) {
 }
 
 // rows answers the 10-second poll with the view fragment, so the current view and filters
-// stay, and with the badge and the banner out of band. A poll that cannot reach the API
+// stay, and with the banner out of band. A poll that cannot reach the API
 // sends no view and only the banner, so the rows stay as they were.
 func (s *server) rows(w http.ResponseWriter, r *http.Request) {
 	data := s.baseData(r)
@@ -183,7 +182,7 @@ func (s *server) rows(w http.ResponseWriter, r *http.Request) {
 		s.pollFailed(w, err)
 		return
 	}
-	data.Badge = badge{New: len(newTickets), OOB: true}
+	data.Badge = badge{New: len(newTickets)}
 	data.Banner = banner{OOB: true}
 	fillView(&data, since, tickets)
 	s.render(w, http.StatusOK, "rowsResponse", data)

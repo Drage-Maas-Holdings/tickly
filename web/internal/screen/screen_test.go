@@ -537,8 +537,12 @@ func TestRowsShowNewTicketBadgeWhateverTheFilters(t *testing.T) {
 	if strings.Contains(body, "TKT-0003") {
 		t.Errorf("the rows hold a ticket from another team:\n%s", body)
 	}
-	if inner := outOfBand(t, body, "span", "badge"); !strings.Contains(inner, "1 new") {
-		t.Errorf("the out-of-band badge reads %q, want 1 new:\n%s", inner, body)
+	match := regexp.MustCompile(`(?s)<span id="badge">(.*?)</span>`).FindAllStringSubmatch(body, -1)
+	if len(match) != 1 {
+		t.Fatalf("the answer has %d badge spans, want 1 inside #view:\n%s", len(match), body)
+	}
+	if !strings.Contains(match[0][1], "1 new") {
+		t.Errorf("the badge reads %q, want 1 new:\n%s", match[0][1], body)
 	}
 }
 

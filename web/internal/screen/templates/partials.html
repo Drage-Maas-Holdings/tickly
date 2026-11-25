@@ -69,9 +69,7 @@ document.addEventListener("keydown", function (event) {
 </header>
 {{end}}
 
-{{define "badge"}}<span id="badge"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
-
-{{define "badgeInline"}}<span id="badge">{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
+{{define "badge"}}<span id="badge">{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
 
 {{define "banner"}}<div id="banner"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .Text}}<p class="banner" role="alert">{{.Text}}</p>{{end}}</div>{{end}}
 
@@ -80,7 +78,7 @@ document.addEventListener("keydown", function (event) {
     <div class="toolbar">
       <h1>Tickets</h1>
       <span class="count">{{.Count}} {{if eq .Count 1}}ticket{{else}}tickets{{end}}</span>
-      {{template "badgeInline" .Badge}}
+      {{template "badge" .Badge}}
       <nav class="segmented" aria-label="Views">
         <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if not .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>List</a>
         <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="6.25" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="11" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect></svg>Board</a>
@@ -112,7 +110,7 @@ document.addEventListener("keydown", function (event) {
   </div>
 {{end}}
 
-{{define "rowsResponse"}}{{template "view" .}}{{template "badge" .Badge}}{{template "banner" .Banner}}{{end}}
+{{define "rowsResponse"}}{{template "view" .}}{{template "banner" .Banner}}{{end}}
 
 {{define "pollFailed"}}{{template "banner" .Banner}}{{end}}
 
