@@ -724,3 +724,32 @@ func listBody(t *testing.T, body string) string {
 	}
 	return body[start:end]
 }
+
+func TestTicketPageShowsStatusPillsInTheTimeline(t *testing.T) {
+	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	api := &fakeAPI{tickets: []screen.Ticket{{
+		ID:        1,
+		Reference: "TKT-0001",
+		Subject:   "Printer jams",
+		Status:    "triaged",
+		Events: []screen.Event{
+			{Status: "submitted", At: at},
+			{Status: "triaged", At: at.Add(time.Hour)},
+		},
+	}}}
+	recorder := get(t, newScreen(t, api), "/tickets/1")
+	body := recorder.Body.String()
+	start := strings.Index(body, `id="timeline"`)
+	if start < 0 {
+		t.Fatal("page has no timeline")
+	}
+	timeline := body[start:]
+	for _, want := range []string{
+		`<span class="pill status-submitted">Submitted</span>`,
+		`<span class="pill status-triaged">Triaged</span>`,
+	} {
+		if !strings.Contains(timeline, want) {
+			t.Errorf("timeline lacks %s", want)
+		}
+	}
+}

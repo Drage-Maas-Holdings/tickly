@@ -26,7 +26,7 @@
   --status-assigned: #60a5fa;
   --status-in-progress: #fbbf24;
   --status-resolved: #34d399;
-  --status-closed: #71717a;
+  --status-closed: #8e8e96;
 
   --priority-low: #a1a1aa;
   --priority-medium: #fbbf24;
@@ -46,14 +46,19 @@ body {
 }
 
 .bar {
+  border-bottom: 1px solid var(--border);
+}
+
+.bar-inner {
   box-sizing: border-box;
   display: flex;
   gap: var(--space-6);
   align-items: center;
   justify-content: space-between;
+  max-width: 1440px;
   height: 56px;
+  margin: 0 auto;
   padding: 0 var(--space-8);
-  border-bottom: 1px solid var(--border);
 }
 
 .brand {
