@@ -93,7 +93,7 @@ func priorityName(priority string) string {
 	return priority
 }
 
-// statusNames returns every status with its display name, in their life order.
+// statusList returns every status with its display name, in their life order.
 func statusList() []named {
 	statuses := make([]named, 0, len(statusOrder))
 	for _, status := range statusOrder {

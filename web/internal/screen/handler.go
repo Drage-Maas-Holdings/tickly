@@ -93,32 +93,17 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 // query string and an optional message above the rows. A page that cannot reach the API
 // still renders, with the banner and without rows, so the staff member sees what happened.
 func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, message string) {
-	filter := filterFrom(r)
-	board := r.URL.Query().Get("view") == "board"
-	if board {
-		filter.Status = ""
-	}
+	data := baseData(r)
 	if r.Header.Get("HX-Request") == "true" {
 		// The address bar holds the view and filters, never since, so a reload or a shared
 		// link restarts the badge's count. This header overrides hx-push-url="true".
-		view := ""
-		if board {
-			view = "board"
-		}
-		w.Header().Set("HX-Push-Url", viewURL(view, filter, 0))
+		w.Header().Set("HX-Push-Url", queryURL("/", data.view(), data.Filter, 0, true))
 	}
-	data := listData{
-		Filter:     filter,
-		Board:      board,
-		Message:    message,
-		Teams:      teamNames,
-		Statuses:   statusList(),
-		Priorities: priorityNames,
-	}
+	data.Message = message
 	since, err := s.openedSince(r)
 	if err == nil {
 		var tickets []Ticket
-		if tickets, err = s.api.ListTickets(r.Context(), filter); err == nil {
+		if tickets, err = s.api.ListTickets(r.Context(), data.Filter); err == nil {
 			fillView(&data, since, tickets)
 			s.render(w, status, "list", data)
 			return
@@ -129,6 +114,31 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 	data.Banner = banner{Text: apiDownBanner}
 	fillView(&data, 0, nil)
 	s.render(w, status, "list", data)
+}
+
+// baseData reads the view and the filter from the request, with the status cleared on the
+// board, and returns the listData both the page and the poll start from.
+func baseData(r *http.Request) listData {
+	filter := filterFrom(r)
+	board := r.URL.Query().Get("view") == "board"
+	if board {
+		filter.Status = ""
+	}
+	return listData{
+		Filter:     filter,
+		Board:      board,
+		Teams:      teamNames,
+		Statuses:   statusList(),
+		Priorities: priorityNames,
+	}
+}
+
+// view names the view in a query string: "board", or "" for the list.
+func (d listData) view() string {
+	if d.Board {
+		return "board"
+	}
+	return ""
 }
 
 // openedSince returns the highest ticket id on a page load, which is where the badge starts
@@ -155,13 +165,9 @@ func (s *server) openedSince(r *http.Request) (int64, error) {
 // stay, and with the badge and the banner out of band. A poll that cannot reach the API
 // sends no view and only the banner, so the rows stay as they were.
 func (s *server) rows(w http.ResponseWriter, r *http.Request) {
-	board := r.URL.Query().Get("view") == "board"
-	filter := filterFrom(r)
-	if board {
-		filter.Status = ""
-	}
+	data := baseData(r)
 	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
-	tickets, err := s.api.ListTickets(r.Context(), filter)
+	tickets, err := s.api.ListTickets(r.Context(), data.Filter)
 	if err != nil {
 		s.pollFailed(w, err)
 		return
@@ -171,15 +177,8 @@ func (s *server) rows(w http.ResponseWriter, r *http.Request) {
 		s.pollFailed(w, err)
 		return
 	}
-	data := listData{
-		Filter:     filter,
-		Board:      board,
-		Teams:      teamNames,
-		Statuses:   statusList(),
-		Priorities: priorityNames,
-		Badge:      badge{New: len(newTickets), OOB: true},
-		Banner:     banner{OOB: true},
-	}
+	data.Badge = badge{New: len(newTickets), OOB: true}
+	data.Banner = banner{OOB: true}
 	fillView(&data, since, tickets)
 	s.render(w, http.StatusOK, "rowsResponse", data)
 }
@@ -198,15 +197,12 @@ func (s *server) pollFailed(w http.ResponseWriter, err error) {
 // fillView fills the view's links, rows and poll from the filter, the point the page opened
 // at, and the tickets the API answered.
 func fillView(data *listData, since int64, tickets []Ticket) {
-	view := ""
-	if data.Board {
-		view = "board"
-	}
+	view := data.view()
 	data.Since = since
-	data.ListURL = viewURL("", data.Filter, since)
-	data.BoardURL = viewURL("board", data.Filter, since)
-	data.PollURL = rowsURL(view, data.Filter, since)
-	data.Badge.URL = viewURL(view, Filter{}, 0)
+	data.ListURL = queryURL("/", "", data.Filter, since, false)
+	data.BoardURL = queryURL("/", "board", data.Filter, since, false)
+	data.PollURL = queryURL("/rows", view, data.Filter, since, true)
+	data.Badge.URL = queryURL("/", view, Filter{}, 0, false)
 	if data.Board {
 		data.Columns = boardColumns(tickets)
 	} else {
@@ -231,10 +227,10 @@ func boardColumns(tickets []Ticket) []column {
 	return columns
 }
 
-// viewURL builds a link to the list, or the board when view is "board", that keeps the team,
-// priority and My tickets filters and the point the page opened at. The status filter belongs
-// to the list only, so neither link carries it.
-func viewURL(view string, filter Filter, since int64) string {
+// queryURL builds a link to path with the view, the team, priority and My tickets filters
+// and the point the page opened at. The status filter is the list's own, so only a caller
+// that stays on the list passes keepStatus.
+func queryURL(path, view string, filter Filter, since int64, keepStatus bool) string {
 	query := url.Values{}
 	if view != "" {
 		query.Set("view", view)
@@ -242,32 +238,7 @@ func viewURL(view string, filter Filter, since int64) string {
 	if filter.Team != "" {
 		query.Set("team", filter.Team)
 	}
-	if filter.Priority != "" {
-		query.Set("priority", filter.Priority)
-	}
-	if filter.Mine {
-		query.Set("mine", "1")
-	}
-	if since > 0 {
-		query.Set("since", strconv.FormatInt(since, 10))
-	}
-	if encoded := query.Encode(); encoded != "" {
-		return "/?" + encoded
-	}
-	return "/"
-}
-
-// rowsURL builds the poll's target: the same view and filters, plus the point the page
-// opened at. The list's status filter is the view's own, so the poll keeps it.
-func rowsURL(view string, filter Filter, since int64) string {
-	query := url.Values{}
-	if view != "" {
-		query.Set("view", view)
-	}
-	if filter.Team != "" {
-		query.Set("team", filter.Team)
-	}
-	if filter.Status != "" {
+	if keepStatus && filter.Status != "" {
 		query.Set("status", filter.Status)
 	}
 	if filter.Priority != "" {
@@ -280,9 +251,9 @@ func rowsURL(view string, filter Filter, since int64) string {
 		query.Set("since", strconv.FormatInt(since, 10))
 	}
 	if encoded := query.Encode(); encoded != "" {
-		return "/rows?" + encoded
+		return path + "?" + encoded
 	}
-	return "/rows"
+	return path
 }
 
 // ticket shows one ticket with its description, timeline, assignee and resolution note.
