@@ -223,13 +223,22 @@ def menu(page, name):
     return page.locator(f'#filters .menu:has(> .menu-trigger[aria-label="{name}"])')
 
 
-def pick(page, name, choice):
-    """Hover a pill icon to open its menu, then pick a choice. The pick swaps the view, and
-    the pill with it, so wait for the view to settle before the next step acts."""
-    target = menu(page, name)
-    target.get_by_role("button", name=name, exact=True).hover()
-    target.get_by_role("radio", name=choice, exact=True).check()
+def choice(page, name, text):
+    """The radio for one choice in a pill menu. CSS finds it while the menu is closed, which
+    a role query does not."""
+    label = menu(page, name).locator("label").filter(has_text=re.compile(rf"^\s*{re.escape(text)}\s*$"))
+    return label.locator("input")
+
+
+def pick(page, name, text):
+    """Hover a pill icon to open its menu, then pick a choice and wait for the view's answer.
+    The pick swaps the view and the pill, so wait for the swap to settle too."""
+    menu(page, name).locator(".menu-trigger").hover()
+    with page.expect_response(lambda response: response.request.method == "GET" and "/rows" not in response.url) as answer:
+        choice(page, name, text).click()
+    answer.value.finished()
     expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-(request|settling)\b"))
+    expect(choice(page, name, text)).to_be_checked()
 
 
 def pick_filters(page, team):
@@ -371,7 +380,7 @@ def picked_filters(page, team, priority):
 @when("I turn on My tickets")
 def turned_on_mine(page):
     pick(page, "My tickets", "My tickets")
-    expect(menu(page, "My tickets").get_by_role("radio", name="My tickets", exact=True)).to_be_checked()
+    expect(choice(page, "My tickets", "My tickets")).to_be_checked()
     wait_for_rows(page, 1)
 
 
@@ -428,7 +437,7 @@ def cleared_the_filters(page):
 
 @then(parsers.parse("the Team filter reads {team}"))
 def team_filter_reads(page, team):
-    expect(menu(page, "Team").get_by_role("radio", name=team, exact=True)).to_be_checked()
+    expect(choice(page, "Team", team)).to_be_checked()
 
 
 @then("the board still shows")
@@ -545,7 +554,7 @@ def only_row(page, subject):
 
 @then(parsers.parse('the filter still shows {team} and only "{subject}" shows'))
 def filter_kept(page, team, subject):
-    expect(menu(page, "Team").get_by_role("radio", name=team, exact=True)).to_be_checked()
+    expect(choice(page, "Team", team)).to_be_checked()
     wait_for_rows(page, 1)
     expect(page.locator("#view")).to_contain_text(subject)
     expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
@@ -640,7 +649,7 @@ def board_and_filter_kept(page):
     assert "view=board" in page.url
     expect(page.locator(".board")).to_be_visible()
     expect(menu(page, "Status")).to_have_css("visibility", "hidden")
-    expect(menu(page, "Team").get_by_role("radio", name="Field support", exact=True)).to_be_checked()
+    expect(choice(page, "Team", "Field support")).to_be_checked()
     expect(page.locator('section[data-column="triaged"]')).to_contain_text("Printer jams")
 
 
@@ -700,7 +709,7 @@ def new_ticket_in_the_list(page, subject, badge):
 
 @then("no filter is picked and no badge shows")
 def no_filter_and_no_badge(page):
-    expect(menu(page, "Team").get_by_role("radio", name="All teams", exact=True)).to_be_checked()
+    expect(choice(page, "Team", "All teams")).to_be_checked()
     expect(page.locator("#badge")).to_be_empty()
 
 
