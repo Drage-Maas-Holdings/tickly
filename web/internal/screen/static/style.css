@@ -677,6 +677,16 @@ main:has(.board) {
   font-size: 13px;
 }
 
+.card-bottom .assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.card-bottom .avatar {
+  margin-right: 0;
+}
+
 .banner {
   padding: var(--space-2) var(--space-3);
   border-left: 3px solid currentColor;
