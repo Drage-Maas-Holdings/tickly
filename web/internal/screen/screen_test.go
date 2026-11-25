@@ -198,8 +198,8 @@ func TestBoardGroupsOpenTicketsByStatus(t *testing.T) {
 	last := -1
 	for _, column := range want {
 		content := boardColumn(t, body, column.status)
-		if got := strings.Count(content, "/tickets/"); got != 2 {
-			t.Errorf("the %s column has %d links, want one ticket's reference and subject:\n%s",
+		if got := strings.Count(content, "/tickets/"); got != 1 {
+			t.Errorf("the %s column has %d links, want one card link per ticket:\n%s",
 				column.status, got, content)
 		}
 		if !strings.Contains(content, column.subject) {
@@ -222,6 +222,79 @@ func TestBoardGroupsOpenTicketsByStatus(t *testing.T) {
 	if api.lastFilter.Status != "" {
 		t.Errorf("the API was asked for status %q, want the board to ignore the status filter", api.lastFilter.Status)
 	}
+}
+
+// TestBoardColumnsShowCountsAndPlaceholders pins each column's header to the status name and
+// its count, and an empty column to a "No tickets" placeholder (outcome 12).
+func TestBoardColumnsShowCountsAndPlaceholders(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 3, Reference: "TKT-0003", Subject: "Cannot sign in", Status: "triaged"},
+		{ID: 2, Reference: "TKT-0002", Subject: "Printer jams", Status: "triaged"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Old laptop", Status: "assigned"},
+	}}
+	body := get(t, newScreen(t, api), "/?view=board").Body.String()
+
+	want := []struct {
+		status string
+		name   string
+		count  string
+	}{
+		{"triaged", "Triaged", "2"},
+		{"assigned", "Assigned", "1"},
+		{"in_progress", "In progress", "0"},
+		{"resolved", "Resolved", "0"},
+	}
+	for _, c := range want {
+		header := columnHead(t, body, c.status)
+		if !strings.Contains(header, ">"+c.name+"<") {
+			t.Errorf("the %s column header does not name %q:\n%s", c.status, c.name, header)
+		}
+		if !strings.Contains(header, `class="column-count">`+c.count+"<") {
+			t.Errorf("the %s column header does not show the count %s:\n%s", c.status, c.count, header)
+		}
+	}
+	for _, status := range []string{"in_progress", "resolved"} {
+		if content := boardColumn(t, body, status); !strings.Contains(content, "No tickets") {
+			t.Errorf("the empty %s column does not show No tickets:\n%s", status, content)
+		}
+	}
+}
+
+// TestEachBoardCardHasOneLink pins a board card to one link carrying the ticket's reference,
+// priority, subject, team, assignee and relative time (outcome 1).
+func TestEachBoardCardHasOneLink(t *testing.T) {
+	body := get(t, newScreen(t, &fakeAPI{tickets: []screen.Ticket{{
+		ID:           1,
+		Reference:    "TKT-0001",
+		Subject:      "Printer jams",
+		Status:       "triaged",
+		Team:         "Field support",
+		Priority:     "high",
+		AssigneeName: "Demo staff",
+		CreatedAt:    fixedNow.Add(-2 * time.Hour),
+	}}}), "/?view=board").Body.String()
+
+	column := boardColumn(t, body, "triaged")
+	if got := strings.Count(column, "<a "); got != 1 {
+		t.Fatalf("the card has %d links, want 1:\n%s", got, column)
+	}
+	for _, fact := range []string{"TKT-0001", "Printer jams", "Field support", "Demo staff", ">High<", "2 h ago"} {
+		if !strings.Contains(column, fact) {
+			t.Errorf("the card does not show %q:\n%s", fact, column)
+		}
+	}
+}
+
+// columnHead returns the header of one board column.
+func columnHead(t *testing.T, body, status string) string {
+	t.Helper()
+	content := boardColumn(t, body, status)
+	start := strings.Index(content, "<header")
+	end := strings.Index(content, "</header>")
+	if start < 0 || end < start {
+		t.Fatalf("the %s column has no header:\n%s", status, content)
+	}
+	return content[start : end+len("</header>")]
 }
 
 func TestSearchOpensTheTicketPage(t *testing.T) {

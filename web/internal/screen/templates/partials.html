@@ -13,6 +13,43 @@ document.addEventListener("keydown", function (event) {
   event.preventDefault();
   field.focus();
 });
+
+// The 10-second poll redraws the whole view. Keep each column's scroll and the focused link,
+// and skip the poll while a filter control has focus, so a pick in progress is not lost.
+(function () {
+  var saved = null;
+
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var elt = event.detail.elt;
+    if (!elt || elt.id !== "view") return;
+    var active = document.activeElement;
+    if (active && active.closest && active.closest(".filters")) event.preventDefault();
+  });
+
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    if (!event.detail.target || event.detail.target.id !== "view") return;
+    var columns = {};
+    document.querySelectorAll("#view .column").forEach(function (column) {
+      columns[column.id] = column.scrollTop;
+    });
+    var active = document.activeElement;
+    saved = { columns: columns, focus: active && active.id ? active.id : "" };
+  });
+
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (!saved || !event.detail.target || event.detail.target.id !== "view") return;
+    var restore = saved;
+    saved = null;
+    Object.keys(restore.columns).forEach(function (id) {
+      var column = document.getElementById(id);
+      if (column) column.scrollTop = restore.columns[id];
+    });
+    if (restore.focus) {
+      var link = document.getElementById(restore.focus);
+      if (link) link.focus({ preventScroll: true });
+    }
+  });
+})();
 </script>
 {{end}}
 
@@ -87,7 +124,7 @@ document.addEventListener("keydown", function (event) {
       {{range .Tickets}}
       <tr>
         <td class="reference">{{.Reference}}</td>
-        <td class="subject" title="{{.Subject}}"><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
+        <td class="subject" title="{{.Subject}}"><a id="ticket-{{.ID}}" href="/tickets/{{.ID}}">{{.Subject}}</a></td>
         <td class="status">{{statusPill .Status}}</td>
         <td class="priority-cell">{{priorityLabel .Priority}}</td>
         <td class="team">{{.Team}}</td>
@@ -120,16 +157,20 @@ document.addEventListener("keydown", function (event) {
 {{define "board"}}
 <div class="board">
   {{range .Columns}}
-  <section class="column" data-column="{{.Status}}">
-    <h2>{{.Name}}</h2>
+  <section class="column" id="column-{{.Status}}" data-column="{{.Status}}">
+    <header class="column-head">
+      <span class="dot status-dot-{{.Status}}" aria-hidden="true"></span>
+      <h2>{{.Name}}</h2>
+      <span class="column-count">{{len .Tickets}}</span>
+    </header>
     {{range .Tickets}}
-    <article class="card">
-      <a class="reference" href="/tickets/{{.ID}}">{{.Reference}}</a>
-      <a class="subject" href="/tickets/{{.ID}}">{{.Subject}}</a>
-      <p class="meta">{{.Team}} · {{priorityLabel .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}} · <span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></p>
-    </article>
+    <a class="card" id="ticket-{{.ID}}" href="/tickets/{{.ID}}">
+      <span class="card-top"><span class="reference">{{.Reference}}</span>{{priorityLabel .Priority}}</span>
+      <span class="card-subject">{{.Subject}}</span>
+      <span class="card-bottom"><span class="team">{{.Team}}</span><span class="assignee">{{if .AssigneeName}}<span class="avatar" aria-hidden="true">{{initials .AssigneeName}}</span>{{.AssigneeName}}{{end}}<span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></span></span>
+    </a>
     {{else}}
-    <p class="empty">No tickets.</p>
+    <p class="column-empty">No tickets</p>
     {{end}}
   </section>
   {{end}}

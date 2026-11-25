@@ -67,10 +67,20 @@ Feature: The staff web screen
     Given "Printer jams" (Hardware) triaged, "Cannot sign in" (Access) assigned and "Old laptop" (Hardware) closed
     When I switch to Board and pick team Field support
     Then "Printer jams" is in the Triaged column and the other two do not show
+    And each column's bottom is within 2 px of the window's bottom
     When I reload
     Then the board and the filter are still there
     When I click "Printer jams"
     Then its ticket page opens
+
+  Scenario: The poll keeps my place
+    Given 15 triaged tickets and the board open
+    When I scroll the Triaged column down 300 px and focus a card link
+    And 12 seconds pass
+    Then the column's scrollTop is still 300 and the same link has focus
+    When I focus the Team select
+    And 12 seconds pass
+    Then no "/rows" request was sent
 
   Scenario: Clear filters keeps the board
     Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)

@@ -561,6 +561,69 @@ def triaged_column(page, subject):
     expect(page.locator("#view")).not_to_contain_text("Old laptop")
 
 
+@then("each column's bottom is within 2 px of the window's bottom")
+def columns_reach_the_bottom(page):
+    height = page.evaluate("window.innerHeight")
+    bottoms = page.locator(".board .column").evaluate_all(
+        "columns => columns.map(column => column.getBoundingClientRect().bottom)"
+    )
+    assert len(bottoms) == 4, bottoms
+    for bottom in bottoms:
+        assert abs(bottom - height) <= 2, (bottom, height)
+
+
+@given("15 triaged tickets and the board open")
+def fifteen_triaged_tickets_and_board(page, servers):
+    for number in range(1, 16):
+        servers.create_ticket(f"Ticket {number}", "hardware", "medium")
+    open_screen(page, servers)
+    page.get_by_role("link", name="Board").click()
+    expect(page.locator(".board")).to_be_visible()
+    expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
+    expect(page.locator('section[data-column="triaged"] .card')).to_have_count(15)
+
+
+@when("I scroll the Triaged column down 300 px and focus a card link")
+def scrolled_column_and_focused_card(page, scenario):
+    column = page.locator('section[data-column="triaged"]')
+    column.evaluate("column => column.scrollTop = 300")
+    assert column.evaluate("column => column.scrollTop") == 300
+    link = column.locator("a.card").nth(4)
+    link.focus()
+    scenario["focused"] = link.get_attribute("id")
+    assert scenario["focused"], "the focused card link has no id"
+    assert column.evaluate("column => column.scrollTop") == 300, "focusing the link moved the column"
+
+
+@when("12 seconds pass")
+def twelve_seconds_pass(page):
+    page.wait_for_timeout(12000)
+
+
+@then("the column's scrollTop is still 300 and the same link has focus")
+def column_kept_its_place(page, scenario):
+    scroll = page.locator('section[data-column="triaged"]').evaluate("column => column.scrollTop")
+    assert scroll == 300, scroll
+    focused = page.evaluate("document.activeElement && document.activeElement.id")
+    assert focused == scenario["focused"], (focused, scenario["focused"])
+
+
+@when("I focus the Team select")
+def focused_team_select(page, scenario):
+    scenario["rows_requests"] = []
+    page.on(
+        "request",
+        lambda request: scenario["rows_requests"].append(request.url) if "/rows" in request.url else None,
+    )
+    page.locator("select[name=team]").focus()
+    assert page.evaluate("document.activeElement && document.activeElement.name") == "team"
+
+
+@then('no "/rows" request was sent')
+def no_rows_request(scenario):
+    assert scenario["rows_requests"] == [], scenario["rows_requests"]
+
+
 @then("the board and the filter are still there")
 def board_and_filter_kept(page):
     assert "view=board" in page.url
