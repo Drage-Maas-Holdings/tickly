@@ -225,6 +225,13 @@ def wait_for_rows(page, count):
     expect(page.locator("#view tbody tr")).to_have_count(count)
 
 
+def column_number(page, name):
+    """The 1-based position of a list column, from its header's text."""
+    headers = page.locator("#view thead th")
+    names = [headers.nth(i).text_content().strip() for i in range(headers.count())]
+    return names.index(name) + 1
+
+
 @given(
     parsers.parse(
         'the tickets "{first}" ({first_category}, {first_priority}) and "{second}" ({second_category}, {second_priority})'
@@ -347,8 +354,126 @@ def picked_filters(page, team, priority):
 
 @when("I turn on My tickets")
 def turned_on_mine(page):
-    page.locator("input[name=mine]").check()
+    page.get_by_role("button", name="My tickets").click()
+    expect(page.get_by_role("button", name="My tickets")).to_have_attribute("aria-pressed", "true")
     wait_for_rows(page, 1)
+
+
+@when(parsers.parse("I pick team {team}"))
+def picked_team(page, team):
+    page.select_option("select[name=team]", team)
+    expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
+
+
+@when(parsers.parse("I pick team {team} and status {status}"))
+def picked_team_and_status(page, team, status):
+    page.select_option("select[name=team]", team)
+    page.select_option("select[name=status]", status)
+    wait_for_rows(page, 1)
+
+
+@then(parsers.parse('the toolbar reads "{count}"'))
+def toolbar_reads(page, count):
+    expect(page.locator(".toolbar")).to_contain_text(count)
+
+
+@then(parsers.parse("the address has {query}"))
+def address_has(page, query):
+    assert query in page.url, page.url
+
+
+@then("Clear filters shows")
+def clear_filters_shows(page):
+    expect(page.locator(".filters").get_by_role("link", name="Clear filters")).to_be_visible()
+
+
+@then("Clear filters is gone")
+def clear_filters_gone(page):
+    expect(page.get_by_role("link", name="Clear filters")).to_have_count(0)
+
+
+@then("no Apply button shows")
+def no_apply_button(page):
+    expect(page.get_by_role("button", name="Apply")).to_have_count(0)
+
+
+@when("I switch to Board")
+def switched_to_board(page, scenario):
+    scenario["team_x"] = page.locator("select[name=team]").bounding_box()["x"]
+    page.get_by_role("link", name="Board").click()
+    expect(page.locator(".board")).to_be_visible()
+    expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
+
+
+@when("I clear the filters")
+def cleared_the_filters(page):
+    page.locator(".filters").get_by_role("link", name="Clear filters").click()
+
+
+@then(parsers.parse("the Team select reads {team}"))
+def team_select_reads(page, team):
+    value = "" if team == "All teams" else team
+    expect(page.locator("select[name=team]")).to_have_value(value)
+    label = page.locator("select[name=team]").evaluate(
+        "select => select.options[select.selectedIndex].textContent"
+    )
+    assert team in label, label
+
+
+@then("the board still shows")
+def board_still_shows(page):
+    expect(page.locator(".board")).to_be_visible()
+
+
+@then("the Status filter is hidden")
+def status_filter_hidden(page):
+    status = page.locator("select[name=status]")
+    expect(status).to_have_count(1)
+    expect(status).to_be_hidden()
+
+
+@then("the Team select has not moved")
+def team_select_has_not_moved(page, scenario):
+    moved = page.locator("select[name=team]").bounding_box()["x"] - scenario["team_x"]
+    assert abs(moved) < 1, f"the Team select moved {moved}px"
+
+
+@when(parsers.parse('I click the Team cell of the "{subject}" row'))
+def clicked_the_team_cell(page, scenario, subject):
+    scenario["clicked"] = subject
+    column = column_number(page, "Team")
+    row = page.locator("#view tbody tr", has_text=subject).first
+    box = row.locator(f"td:nth-child({column})").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_load_state()
+
+
+@when("I focus the first row's link")
+def focused_first_row_link(page):
+    page.locator("#view tbody tr").first.get_by_role("link").focus()
+
+
+@then("the first row's background is the raised surface")
+def first_row_background(page):
+    expect(page.locator("#view tbody tr").first).to_have_css("background-color", "rgb(31, 31, 35)")
+
+
+@when(parsers.parse("I open the screen at {width:d} pixels wide"))
+def opened_narrow(page, servers, width):
+    page.set_viewport_size({"width": width, "height": 900})
+    open_screen(page, servers)
+
+
+@then("the row's subject sits above its status pill and reference, and the table header is hidden")
+def stacked_row(page):
+    row = page.locator("#view tbody tr").first
+    subject = row.locator(f"td:nth-child({column_number(page, 'Subject')})").bounding_box()
+    status = row.locator(f"td:nth-child({column_number(page, 'Status')})").bounding_box()
+    reference = row.locator(f"td:nth-child({column_number(page, 'Reference')})").bounding_box()
+    assert subject and status and reference, (subject, status, reference)
+    assert subject["y"] < status["y"], (subject, status)
+    assert subject["y"] < reference["y"], (subject, reference)
+    expect(page.locator("#view thead")).to_be_hidden()
 
 
 @when(parsers.parse('I click "{subject}"'))
@@ -440,7 +565,7 @@ def triaged_column(page, subject):
 def board_and_filter_kept(page):
     assert "view=board" in page.url
     expect(page.locator(".board")).to_be_visible()
-    expect(page.locator("select[name=status]")).to_have_count(0)
+    expect(page.locator("select[name=status]")).to_be_hidden()
     assert page.locator("select[name=team]").input_value() == "Field support"
     expect(page.locator('section[data-column="triaged"]')).to_contain_text("Printer jams")
 

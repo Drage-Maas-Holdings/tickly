@@ -41,6 +41,13 @@ type Filter struct {
 	AfterID  int64
 }
 
+// IsSet reports whether the staff member has set a filter, which decides whether the screen
+// offers Clear filters and which message an empty list shows. AfterID is not a filter: it is
+// the point the badge counts from.
+func (f Filter) IsSet() bool {
+	return f.Team != "" || f.Status != "" || f.Priority != "" || f.Mine
+}
+
 // Problem is the API's RFC 9457 problem details answer.
 type Problem struct {
 	Status int

@@ -21,6 +21,7 @@ var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"statusPill":    statusPill,
 	"priorityLabel": priorityLabel,
 	"ago":           relativeTime,
+	"initials":      initials,
 }).ParseFS(assets, "templates/*.html"))
 
 // staticFiles is the embedded static folder, served under /static/.

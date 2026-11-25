@@ -3,7 +3,9 @@ package screen
 import (
 	"fmt"
 	"html/template"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // Display names for the statuses, teams and priorities the API returns and filters on.
@@ -140,4 +142,16 @@ func statusList() []named {
 		statuses = append(statuses, named{Key: status, Name: statusName(status)})
 	}
 	return statuses
+}
+
+// initials returns up to two initials from a name, for the list's assignee avatar.
+func initials(name string) string {
+	letters := make([]rune, 0, 2)
+	for _, word := range strings.Fields(name) {
+		letters = append(letters, unicode.ToUpper([]rune(word)[0]))
+		if len(letters) == 2 {
+			break
+		}
+	}
+	return string(letters)
 }

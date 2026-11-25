@@ -3,6 +3,7 @@ package screen_test
 import (
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -534,4 +535,119 @@ func TestFilterChangePushesAnAddressWithoutSince(t *testing.T) {
 	if got, want := recorder.Header().Get("HX-Push-Url"), "/?team=Field+support&view=board"; got != want {
 		t.Errorf("HX-Push-Url is %q, want %q", got, want)
 	}
+}
+
+// TestListShowsTheCountAndClearFilters pins the toolbar's count to the tickets the current
+// view shows, and Clear filters to the filter that is set (outcome 5).
+func TestListShowsTheCountAndClearFilters(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 2, Reference: "TKT-0002", Subject: "Printer jams", Team: "Field support", Status: "triaged"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Cannot sign in", Team: "Service desk", Status: "triaged"},
+	}}
+	handler := newScreen(t, api)
+
+	body := get(t, handler, "/?team=Field+support").Body.String()
+	if !strings.Contains(body, "1 ticket") {
+		t.Errorf("the toolbar does not read 1 ticket:\n%s", body)
+	}
+	if got := strings.Count(body, "Clear filters"); got != 1 {
+		t.Errorf("the page has %d Clear filters links, want 1:\n%s", got, body)
+	}
+
+	body = get(t, handler, "/").Body.String()
+	if !strings.Contains(body, "2 tickets") {
+		t.Errorf("the toolbar does not read 2 tickets:\n%s", body)
+	}
+	if strings.Contains(body, "Clear filters") {
+		t.Errorf("the page offers Clear filters with no filter set:\n%s", body)
+	}
+}
+
+// TestClearFiltersKeepsTheViewAndSince pins Clear filters to the current view and the point
+// the page opened at, with every filter dropped (outcome 6).
+func TestClearFiltersKeepsTheViewAndSince(t *testing.T) {
+	body := get(t, newScreen(t, &fakeAPI{}), "/?view=board&team=Service+desk&priority=high&since=5").Body.String()
+
+	href, err := url.Parse(clearFiltersHref(t, body))
+	if err != nil {
+		t.Fatalf("Clear filters links to %q: %v", href, err)
+	}
+	if href.Path != "/" {
+		t.Errorf("Clear filters links to path %q, want /", href.Path)
+	}
+	query := href.Query()
+	if got := query.Get("view"); got != "board" {
+		t.Errorf("Clear filters keeps view %q, want board", got)
+	}
+	if got := query.Get("since"); got != "5" {
+		t.Errorf("Clear filters keeps since %q, want 5", got)
+	}
+	for _, dropped := range []string{"team", "status", "priority", "mine"} {
+		if query.Has(dropped) {
+			t.Errorf("Clear filters keeps %s=%q, want every filter dropped", dropped, query.Get(dropped))
+		}
+	}
+}
+
+// TestEachListRowHasOneLink pins each list row to one link to its ticket (outcome 9).
+func TestEachListRowHasOneLink(t *testing.T) {
+	body := get(t, newScreen(t, &fakeAPI{tickets: []screen.Ticket{
+		{ID: 2, Reference: "TKT-0002", Subject: "Cannot sign in", Status: "triaged"},
+		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Status: "triaged"},
+	}}), "/").Body.String()
+
+	for _, reference := range []string{"TKT-0001", "TKT-0002"} {
+		row := listRow(t, body, reference)
+		if got := strings.Count(row, "<a "); got != 1 {
+			t.Errorf("the %s row has %d links, want 1:\n%s", reference, got, row)
+		}
+	}
+}
+
+// TestEmptyListSaysWhy pins the empty list's message and its Clear filters button to
+// whether a filter is set (outcomes 10 and 11).
+func TestEmptyListSaysWhy(t *testing.T) {
+	cases := []struct {
+		name      string
+		target    string
+		text      string
+		wantClear bool
+	}{
+		{"no filter", "/", "No tickets yet", false},
+		{"a filter", "/?priority=high", "No tickets match these filters", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := get(t, newScreen(t, &fakeAPI{}), c.target).Body.String()
+			empty := listBody(t, body)
+			if !strings.Contains(empty, c.text) {
+				t.Errorf("the empty list reads %q, want %q:\n%s", empty, c.text, body)
+			}
+			if got := strings.Contains(empty, "Clear filters"); got != c.wantClear {
+				t.Errorf("the empty list has a Clear filters button: %t, want %t:\n%s", got, c.wantClear, body)
+			}
+		})
+	}
+}
+
+// clearFiltersHref returns what the page's first Clear filters link points at, with the HTML
+// escapes taken out, as the browser reads it.
+func clearFiltersHref(t *testing.T, body string) string {
+	t.Helper()
+	match := regexp.MustCompile(`href="([^"]+)"[^>]*>Clear filters<`).FindStringSubmatch(body)
+	if match == nil {
+		t.Fatalf("the page has no Clear filters link:\n%s", body)
+	}
+	return html.UnescapeString(match[1])
+}
+
+// listBody returns the list's table body, where its rows and empty message show.
+func listBody(t *testing.T, body string) string {
+	t.Helper()
+	start := strings.Index(body, "<tbody")
+	end := strings.Index(body, "</tbody>")
+	if start < 0 || end < start {
+		t.Fatalf("the list has no table body:\n%s", body)
+	}
+	return body[start:end]
 }

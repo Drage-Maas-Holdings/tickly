@@ -25,6 +25,7 @@ type listData struct {
 	Filter     Filter
 	Since      int64
 	Tickets    []Ticket
+	Count      int
 	Columns    []column
 	Board      bool
 	Down       bool
@@ -36,6 +37,7 @@ type listData struct {
 	Priorities []named
 	ListURL    string
 	BoardURL   string
+	ClearURL   string
 	PollURL    string
 }
 
@@ -207,10 +209,16 @@ func fillView(data *listData, since int64, tickets []Ticket) {
 	data.BoardURL = queryURL("/", "board", data.Filter, since, false)
 	data.PollURL = queryURL("/rows", view, data.Filter, since, true)
 	data.Badge.URL = queryURL("/", view, Filter{}, 0, false)
+	data.ClearURL = queryURL("/", view, Filter{}, since, false)
 	if data.Board {
 		data.Columns = boardColumns(tickets)
+		data.Count = 0
+		for _, column := range data.Columns {
+			data.Count += len(column.Tickets)
+		}
 	} else {
 		data.Tickets = tickets
+		data.Count = len(tickets)
 	}
 }
 

@@ -32,39 +32,43 @@ document.addEventListener("keydown", function (event) {
 
 {{define "badge"}}<span id="badge"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
 
+{{define "badgeInline"}}<span id="badge">{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
+
 {{define "banner"}}<div id="banner"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .Text}}<p class="banner" role="alert">{{.Text}}</p>{{end}}</div>{{end}}
 
 {{define "view"}}
   <div id="view" hx-get="{{.PollURL}}" hx-trigger="every 10s" hx-target="#view" hx-select="#view" hx-swap="outerHTML">
-    <nav class="views" aria-label="Views">
-      <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if not .Board}} aria-current="page"{{end}}>List</a>
-      <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true"{{if .Board}} aria-current="page"{{end}}>Board</a>
-    </nav>
+    <div class="toolbar">
+      <h1>Tickets</h1>
+      <span class="count">{{.Count}} {{if eq .Count 1}}ticket{{else}}tickets{{end}}</span>
+      {{template "badgeInline" .Badge}}
+      <nav class="segmented" aria-label="Views">
+        <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if not .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>List</a>
+        <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="6.25" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="11" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect></svg>Board</a>
+      </nav>
+    </div>
     <form class="filters" method="get" action="/"
-          hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true">
+          hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">
       {{if .Board}}<input type="hidden" name="view" value="board">{{end}}
       {{if .Since}}<input type="hidden" name="since" value="{{.Since}}">{{end}}
-      <label>Team
-        <select name="team">
-          <option value="">All teams</option>
-          {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
-        </select>
-      </label>
-      {{if not .Board}}<label>Status
-        <select name="status">
-          <option value="">Any status</option>
-          {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
-        </select>
-      </label>{{end}}
-      <label>Priority
-        <select name="priority">
-          <option value="">Any priority</option>
-          {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
-        </select>
-      </label>
-      <label class="mine"><input type="checkbox" name="mine" value="1"{{if .Filter.Mine}} checked{{end}}> My tickets</label>
-      <button type="submit">Apply</button>
+      <select name="team" aria-label="Team">
+        <option value="">Team: All teams</option>
+        {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <select name="status" aria-label="Status"{{if .Board}} class="filter-hidden"{{end}}>
+        <option value="">Status: Any status</option>
+        {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <select name="priority" aria-label="Priority">
+        <option value="">Priority: Any priority</option>
+        {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <input type="hidden" name="mine" value="{{if .Filter.Mine}}1{{end}}">
+      <button type="button" class="mine-toggle" aria-pressed="{{if .Filter.Mine}}true{{else}}false{{end}}"
+              hx-on:click="this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); this.form.elements.mine.value = this.getAttribute('aria-pressed') === 'true' ? '1' : ''; htmx.trigger(this.form, 'change')">My tickets</button>
+      {{if .Filter.IsSet}}<a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>{{end}}
     </form>
+    <div id="loading" class="loading-bar" aria-hidden="true"></div>
     {{if not .Down}}{{if .Board}}{{template "board" .}}{{else}}{{template "rows" .}}{{end}}{{end}}
   </div>
 {{end}}
@@ -74,26 +78,62 @@ document.addEventListener("keydown", function (event) {
 {{define "pollFailed"}}{{template "banner" .Banner}}{{end}}
 
 {{define "rows"}}
-<table class="tickets">
-  <thead>
-    <tr><th>Reference</th><th>Subject</th><th>Status</th><th>Team</th><th>Priority</th><th>Assignee</th><th>Submitted</th></tr>
-  </thead>
-  <tbody>
+<div class="table-card">
+  <table class="tickets">
+    <thead>
+      <tr><th class="reference">Reference</th><th class="subject">Subject</th><th class="status">Status</th><th class="priority-cell">Priority</th><th class="team">Team</th><th class="assignee">Assignee</th><th class="submitted">Submitted</th></tr>
+    </thead>
+    <tbody>
+      {{range .Tickets}}
+      <tr>
+        <td class="reference">{{.Reference}}</td>
+        <td class="subject" title="{{.Subject}}"><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
+        <td class="status">{{statusPill .Status}}</td>
+        <td class="priority-cell">{{priorityLabel .Priority}}</td>
+        <td class="team">{{.Team}}</td>
+        <td class="assignee">{{if .AssigneeName}}<span class="avatar" aria-hidden="true">{{initials .AssigneeName}}</span>{{.AssigneeName}}{{else}}<span class="unassigned">Unassigned</span>{{end}}</td>
+        <td class="submitted"><span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></td>
+      </tr>
+      {{else}}
+      <tr><td class="empty" colspan="7">{{if .Filter.IsSet}}{{template "emptyFiltered" .}}{{else}}{{template "emptyNone" .}}{{end}}</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+
+{{define "emptyNone"}}
+<div class="empty-state">
+  <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+  <p>No tickets yet</p>
+</div>
+{{end}}
+
+{{define "emptyFiltered"}}
+<div class="empty-state">
+  <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+  <p>No tickets match these filters</p>
+  <a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>
+</div>
+{{end}}
+
+{{define "board"}}
+<div class="board">
+  {{range .Columns}}
+  <section class="column" data-column="{{.Status}}">
+    <h2>{{.Name}}</h2>
     {{range .Tickets}}
-    <tr>
-      <td><a href="/tickets/{{.ID}}">{{.Reference}}</a></td>
-      <td><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
-      <td>{{statusPill .Status}}</td>
-      <td>{{.Team}}</td>
-      <td>{{priorityLabel .Priority}}</td>
-      <td>{{if .AssigneeName}}{{.AssigneeName}}{{else}}Unassigned{{end}}</td>
-      <td><span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></td>
-    </tr>
+    <article class="card">
+      <a class="reference" href="/tickets/{{.ID}}">{{.Reference}}</a>
+      <a class="subject" href="/tickets/{{.ID}}">{{.Subject}}</a>
+      <p class="meta">{{.Team}} · {{priorityLabel .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}} · <span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></p>
+    </article>
     {{else}}
-    <tr><td colspan="7" class="empty">No tickets match these filters.</td></tr>
+    <p class="empty">No tickets.</p>
     {{end}}
-  </tbody>
-</table>
+  </section>
+  {{end}}
+</div>
 {{end}}
 
 {{define "ticket"}}
@@ -129,23 +169,4 @@ document.addEventListener("keydown", function (event) {
     {{end}}
   </ol>
 </section>
-{{end}}
-
-{{define "board"}}
-<div class="board">
-  {{range .Columns}}
-  <section class="column" data-column="{{.Status}}">
-    <h2>{{.Name}}</h2>
-    {{range .Tickets}}
-    <article class="card">
-      <a class="reference" href="/tickets/{{.ID}}">{{.Reference}}</a>
-      <a class="subject" href="/tickets/{{.ID}}">{{.Subject}}</a>
-      <p class="meta">{{.Team}} · {{priorityLabel .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}} · <span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></p>
-    </article>
-    {{else}}
-    <p class="empty">No tickets.</p>
-    {{end}}
-  </section>
-  {{end}}
-</div>
 {{end}}

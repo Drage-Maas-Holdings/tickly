@@ -18,6 +18,16 @@ Feature: The staff web screen
     And I turn on My tickets
     Then I see only "Cannot sign in"
 
+  Scenario: A filter applies as soon as it changes
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    When I open the screen
+    And I pick team Field support
+    Then I see only "Printer jams"
+    And the toolbar reads "1 ticket"
+    And the address has team=Field+support
+    And Clear filters shows
+    And no Apply button shows
+
   Scenario: A reload keeps the filters
     Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
     And I picked team Field support
@@ -27,8 +37,19 @@ Feature: The staff web screen
   Scenario: A row opens its ticket
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
     When I open the screen
-    And I click "Printer jams"
+    And I click the Team cell of the "Printer jams" row
     Then I see its description and its Submitted and Triaged events
+
+  Scenario: Keyboard focus highlights the row
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    When I open the screen
+    And I focus the first row's link
+    Then the first row's background is the raised surface
+
+  Scenario: A narrow window stacks the rows
+    Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
+    When I open the screen at 600 pixels wide
+    Then the row's subject sits above its status pill and reference, and the table header is hidden
 
   Scenario: Search opens a ticket
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
@@ -50,6 +71,25 @@ Feature: The staff web screen
     Then the board and the filter are still there
     When I click "Printer jams"
     Then its ticket page opens
+
+  Scenario: Clear filters keeps the board
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    When I open the screen
+    And I switch to Board
+    And I pick team Field support
+    When I clear the filters
+    Then the Team select reads All teams
+    And the board still shows
+    And Clear filters is gone
+
+  Scenario: The board hides the status filter in place
+    Given the tickets "Printer jams" (Hardware, High) and "Cannot sign in" (Access, Low)
+    When I open the screen
+    And I pick team Field support and status Triaged
+    And I switch to Board
+    Then the Status filter is hidden
+    And the Team select reads Field support
+    And the Team select has not moved
 
   Scenario: Working a ticket to Closed
     Given a ticket "Printer jams" (Hardware, High) described as "The printer on the second floor jams every morning"
