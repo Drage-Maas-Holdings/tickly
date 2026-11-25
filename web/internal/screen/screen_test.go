@@ -2,6 +2,7 @@ package screen_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,15 +12,20 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"tickly/web/internal/apiclient"
 	"tickly/web/internal/screen"
 )
 
-// newScreen returns the screen's handler with a logger that discards its output.
+// fixedNow is the clock the tests give the screen, so relative times are fixed.
+var fixedNow = time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
+
+// newScreen returns the screen's handler with a logger that discards its output and a fixed
+// clock.
 func newScreen(t *testing.T, api screen.API) http.Handler {
 	t.Helper()
-	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
 }
 
 func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
@@ -56,6 +62,110 @@ func boardColumn(t *testing.T, body, status string) string {
 		rest = rest[:end]
 	}
 	return rest
+}
+
+// listRow returns the table row that holds a reference.
+func listRow(t *testing.T, body, reference string) string {
+	t.Helper()
+	tbody := strings.Index(body, "<tbody")
+	if tbody < 0 {
+		t.Fatalf("the list has no table body:\n%s", body)
+	}
+	at := strings.Index(body[tbody:], reference)
+	if at < 0 {
+		t.Fatalf("the list has no row for %s:\n%s", reference, body)
+	}
+	at += tbody
+	start := strings.LastIndex(body[:at], "<tr")
+	end := strings.Index(body[at:], "</tr>")
+	if start < 0 || end < 0 {
+		t.Fatalf("the list has no complete row for %s:\n%s", reference, body)
+	}
+	return body[start : at+end+len("</tr>")]
+}
+
+// TestListShowsStatusPillsAndPriorityLabels pins every row to a status pill with the
+// status's own class and name, and a priority label with the priority's own class and word.
+func TestListShowsStatusPillsAndPriorityLabels(t *testing.T) {
+	statuses := []struct{ key, name string }{
+		{"submitted", "Submitted"},
+		{"triaged", "Triaged"},
+		{"assigned", "Assigned"},
+		{"in_progress", "In progress"},
+		{"resolved", "Resolved"},
+		{"closed", "Closed"},
+	}
+	priorities := []struct{ key, name string }{
+		{"low", "Low"},
+		{"medium", "Medium"},
+		{"high", "High"},
+	}
+	tickets := make([]screen.Ticket, 0, len(statuses))
+	for i, status := range statuses {
+		tickets = append(tickets, screen.Ticket{
+			ID:        int64(i + 1),
+			Reference: fmt.Sprintf("TKT-%04d", i+1),
+			Subject:   "Ticket " + status.key,
+			Status:    status.key,
+			Priority:  priorities[i%len(priorities)].key,
+		})
+	}
+	body := get(t, newScreen(t, &fakeAPI{tickets: tickets}), "/").Body.String()
+
+	for i, status := range statuses {
+		priority := priorities[i%len(priorities)]
+		row := listRow(t, body, fmt.Sprintf("TKT-%04d", i+1))
+		if !strings.Contains(row, `class="pill status-`+status.key+`"`) {
+			t.Errorf("the %s row has no status pill with class status-%s:\n%s", status.key, status.key, row)
+		}
+		if !strings.Contains(row, ">"+status.name+"<") {
+			t.Errorf("the %s row does not name the status %q:\n%s", status.key, status.name, row)
+		}
+		if !strings.Contains(row, `class="priority priority-`+priority.key+`"`) {
+			t.Errorf("the %s row has no priority label with class priority-%s:\n%s", status.key, priority.key, row)
+		}
+		if !strings.Contains(row, ">"+priority.name+"<") {
+			t.Errorf("the %s row does not name the priority %q:\n%s", status.key, priority.name, row)
+		}
+	}
+}
+
+// TestListShowsRelativeSubmittedTimes pins the list's submitted time to the one relative
+// rule both clients use, with the full date in the title.
+func TestListShowsRelativeSubmittedTimes(t *testing.T) {
+	cases := []struct {
+		reference string
+		ago       time.Duration
+		text      string
+		title     string
+	}{
+		{"TKT-0001", 30 * time.Second, "just now", "25 Nov 2026 10:59"},
+		{"TKT-0002", 5 * time.Minute, "5 min ago", "25 Nov 2026 10:55"},
+		{"TKT-0003", 2 * time.Hour, "2 h ago", "25 Nov 2026 09:00"},
+		{"TKT-0004", 72 * time.Hour, "3 d ago", "22 Nov 2026 11:00"},
+	}
+	tickets := make([]screen.Ticket, 0, len(cases))
+	for i, c := range cases {
+		tickets = append(tickets, screen.Ticket{
+			ID:        int64(i + 1),
+			Reference: c.reference,
+			Subject:   "Ticket " + c.reference,
+			Status:    "triaged",
+			Priority:  "low",
+			CreatedAt: fixedNow.Add(-c.ago),
+		})
+	}
+	body := get(t, newScreen(t, &fakeAPI{tickets: tickets}), "/").Body.String()
+
+	for _, c := range cases {
+		row := listRow(t, body, c.reference)
+		if !strings.Contains(row, ">"+c.text+"<") {
+			t.Errorf("the %s row does not read %q:\n%s", c.reference, c.text, row)
+		}
+		if !strings.Contains(row, `title="`+c.title+`"`) {
+			t.Errorf("the %s row has no title with the full date %q:\n%s", c.reference, c.title, row)
+		}
+	}
 }
 
 // TestBoardGroupsOpenTicketsByStatus pins the board to the four open columns, newest first
@@ -160,7 +270,7 @@ func TestPagesNeverContainTheStaffToken(t *testing.T) {
 	}))
 	defer api.Close()
 
-	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
 	for _, target := range []string{"/", "/tickets/1", "/search?ref=TKT-0001", "/tickets/1"} {
 		recorder := get(t, handler, target)
 		if body := recorder.Body.String(); strings.Contains(body, token) {
@@ -260,7 +370,7 @@ func TestRefusedMoveShowsTheReasonAndCurrentState(t *testing.T) {
 	if !strings.Contains(body, "Conflict: the move is not allowed") {
 		t.Errorf("the answer does not show the API's reason:\n%s", body)
 	}
-	if !strings.Contains(body, `<dd class="status">In progress</dd>`) {
+	if !strings.Contains(body, `class="pill status-in_progress">In progress<`) {
 		t.Errorf("the answer does not show the ticket's current status:\n%s", body)
 	}
 	if !strings.Contains(body, ">Resolve<") {
@@ -292,7 +402,7 @@ func TestEmptyNoteShowsTheReason(t *testing.T) {
 	if !strings.Contains(body, "Unprocessable Content: a resolution note is required") {
 		t.Errorf("the answer does not show the API's reason:\n%s", body)
 	}
-	if !strings.Contains(body, `<dd class="status">In progress</dd>`) {
+	if !strings.Contains(body, `class="pill status-in_progress">In progress<`) {
 		t.Errorf("the answer does not show the ticket's current status:\n%s", body)
 	}
 }

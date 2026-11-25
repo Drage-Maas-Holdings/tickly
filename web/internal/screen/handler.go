@@ -9,16 +9,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // server holds what every handler needs.
 type server struct {
 	api API
 	log *slog.Logger
+	now func() time.Time
 }
 
 // listData is what the list page's template shows.
 type listData struct {
+	Now        time.Time
 	Filter     Filter
 	Since      int64
 	Tickets    []Ticket
@@ -69,8 +72,8 @@ type ticketData struct {
 // New returns the staff screen's handler. The API it calls is the screen's only source of
 // data, and the browser never sees the staff token. Cross-site posts are refused, because
 // another site's page must not move a ticket from a staff member's browser.
-func New(api API, log *slog.Logger) http.Handler {
-	s := &server{api: api, log: log}
+func New(api API, log *slog.Logger, now func() time.Time) http.Handler {
+	s := &server{api: api, log: log, now: now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
@@ -93,7 +96,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 // query string and an optional message above the rows. A page that cannot reach the API
 // still renders, with the banner and without rows, so the staff member sees what happened.
 func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, message string) {
-	data := baseData(r)
+	data := s.baseData(r)
 	if r.Header.Get("HX-Request") == "true" {
 		// The address bar holds the view and filters, never since, so a reload or a shared
 		// link restarts the badge's count. This header overrides hx-push-url="true".
@@ -118,13 +121,14 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 
 // baseData reads the view and the filter from the request, with the status cleared on the
 // board, and returns the listData both the page and the poll start from.
-func baseData(r *http.Request) listData {
+func (s *server) baseData(r *http.Request) listData {
 	filter := filterFrom(r)
 	board := r.URL.Query().Get("view") == "board"
 	if board {
 		filter.Status = ""
 	}
 	return listData{
+		Now:        s.now(),
 		Filter:     filter,
 		Board:      board,
 		Teams:      teamNames,
@@ -165,7 +169,7 @@ func (s *server) openedSince(r *http.Request) (int64, error) {
 // stay, and with the badge and the banner out of band. A poll that cannot reach the API
 // sends no view and only the banner, so the rows stay as they were.
 func (s *server) rows(w http.ResponseWriter, r *http.Request) {
-	data := baseData(r)
+	data := s.baseData(r)
 	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 	tickets, err := s.api.ListTickets(r.Context(), data.Filter)
 	if err != nil {

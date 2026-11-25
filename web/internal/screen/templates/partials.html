@@ -3,14 +3,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous"></script>
+<script>
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  var target = event.target;
+  if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+  var field = document.querySelector('input[name="ref"]');
+  if (!field) return;
+  event.preventDefault();
+  field.focus();
+});
+</script>
 {{end}}
 
 {{define "header"}}
 <header class="bar">
   <a class="brand" href="/">Tickly</a>
   <form class="search" method="get" action="/search" role="search">
-    <input type="search" name="ref" placeholder="TKT-0001" aria-label="Find a ticket">
-    <button type="submit">Find</button>
+    <div class="search-field">
+      <svg class="search-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>
+      <input type="search" name="ref" placeholder="Find ticket, e.g. TKT-0001" aria-label="Find a ticket">
+    </div>
+    <button type="submit" class="visually-hidden" aria-label="Search tickets"></button>
+    {{with .}}<p class="message" role="status">{{.}}</p>{{end}}
   </form>
 </header>
 {{end}}
@@ -61,20 +76,21 @@
 {{define "rows"}}
 <table class="tickets">
   <thead>
-    <tr><th>Reference</th><th>Subject</th><th>Status</th><th>Team</th><th>Priority</th><th>Assignee</th></tr>
+    <tr><th>Reference</th><th>Subject</th><th>Status</th><th>Team</th><th>Priority</th><th>Assignee</th><th>Submitted</th></tr>
   </thead>
   <tbody>
     {{range .Tickets}}
     <tr>
       <td><a href="/tickets/{{.ID}}">{{.Reference}}</a></td>
       <td><a href="/tickets/{{.ID}}">{{.Subject}}</a></td>
-      <td>{{statusName .Status}}</td>
+      <td>{{statusPill .Status}}</td>
       <td>{{.Team}}</td>
-      <td>{{priorityName .Priority}}</td>
+      <td>{{priorityLabel .Priority}}</td>
       <td>{{if .AssigneeName}}{{.AssigneeName}}{{else}}Unassigned{{end}}</td>
+      <td><span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></td>
     </tr>
     {{else}}
-    <tr><td colspan="6" class="empty">No tickets match these filters.</td></tr>
+    <tr><td colspan="7" class="empty">No tickets match these filters.</td></tr>
     {{end}}
   </tbody>
 </table>
@@ -84,9 +100,9 @@
 <section id="ticket">
   {{if .Reason}}<p class="reason" role="alert">{{.Reason}}</p>{{end}}
   <dl class="facts">
-    <dt>Status</dt><dd class="status">{{statusName .Ticket.Status}}</dd>
+    <dt>Status</dt><dd class="status">{{statusPill .Ticket.Status}}</dd>
     <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
-    <dt>Priority</dt><dd>{{priorityName .Ticket.Priority}}</dd>
+    <dt>Priority</dt><dd>{{priorityLabel .Ticket.Priority}}</dd>
     <dt>Assignee</dt><dd>{{if .Ticket.AssigneeName}}{{.Ticket.AssigneeName}}{{else}}Unassigned{{end}}</dd>
     <dt>Submitted</dt><dd>{{.Ticket.CreatedAt.Format "2 Jan 2006 15:04"}}</dd>
   </dl>
@@ -124,7 +140,7 @@
     <article class="card">
       <a class="reference" href="/tickets/{{.ID}}">{{.Reference}}</a>
       <a class="subject" href="/tickets/{{.ID}}">{{.Subject}}</a>
-      <p class="meta">{{.Team}} · {{priorityName .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}}</p>
+      <p class="meta">{{.Team}} · {{priorityLabel .Priority}}{{if .AssigneeName}} · {{.AssigneeName}}{{end}} · <span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></p>
     </article>
     {{else}}
     <p class="empty">No tickets.</p>

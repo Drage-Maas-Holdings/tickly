@@ -16,8 +16,11 @@ var assets embed.FS
 // pages is the set of page templates. Each one is a whole page; htmx selects #view out of
 // it for an in-place update.
 var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
-	"statusName":   statusName,
-	"priorityName": priorityName,
+	"statusName":    statusName,
+	"priorityName":  priorityName,
+	"statusPill":    statusPill,
+	"priorityLabel": priorityLabel,
+	"ago":           relativeTime,
 }).ParseFS(assets, "templates/*.html"))
 
 // staticFiles is the embedded static folder, served under /static/.

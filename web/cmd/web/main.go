@@ -56,7 +56,7 @@ func run(log *slog.Logger, getenv func(string) string) error {
 	}
 	server := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           screen.New(apiclient.New(cfg.apiURL, cfg.staffToken), log),
+		Handler:           screen.New(apiclient.New(cfg.apiURL, cfg.staffToken), log, time.Now),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

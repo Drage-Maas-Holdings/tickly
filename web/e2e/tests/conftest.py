@@ -516,8 +516,24 @@ def banner_gone(page):
     expect(page.locator("#banner")).to_be_empty(timeout=12000)
 
 
-@then(parsers.parse('"{message}" shows, and 12 seconds later it still shows'))
+@then(parsers.parse('"{message}" shows in the header\'s search form, and 12 seconds later it still shows'))
 def message_stays(page, message):
-    expect(page.locator(".message")).to_have_text(message)
+    slot = page.locator("header form.search .message")
+    expect(slot).to_have_text(message)
     page.wait_for_timeout(12000)
-    expect(page.locator(".message")).to_have_text(message)
+    expect(slot).to_have_text(message)
+
+
+@then('no "Find" button shows')
+def no_find_button(page):
+    expect(page.get_by_role("button", name="Find")).to_have_count(0)
+
+
+@when("I use the slash shortcut")
+def pressed_slash(page):
+    page.keyboard.press("/")
+
+
+@then("the search field has focus")
+def search_field_has_focus(page):
+    expect(page.locator("input[name=ref]")).to_be_focused()

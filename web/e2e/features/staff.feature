@@ -35,6 +35,12 @@ Feature: The staff web screen
     When I open the screen
     And I search for "TKT-0001"
     Then I see the "Printer jams" ticket page
+    And no "Find" button shows
+
+  Scenario: Slash focuses the search
+    Given the list is open
+    When I use the slash shortcut
+    Then the search field has focus
 
   Scenario: The board
     Given "Printer jams" (Hardware) triaged, "Cannot sign in" (Access) assigned and "Old laptop" (Hardware) closed
@@ -85,4 +91,4 @@ Feature: The staff web screen
   Scenario: A missing ticket's message stays
     When I open the screen
     And I search for "TKT-0099"
-    Then "No ticket TKT-0099" shows, and 12 seconds later it still shows
+    Then "No ticket TKT-0099" shows in the header's search form, and 12 seconds later it still shows

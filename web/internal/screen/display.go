@@ -1,5 +1,11 @@
 package screen
 
+import (
+	"fmt"
+	"html/template"
+	"time"
+)
+
 // Display names for the statuses, teams and priorities the API returns and filters on.
 // They are copies of the lists migration 0002 seeds, as DESIGN.md says.
 
@@ -91,6 +97,40 @@ func priorityName(priority string) string {
 		}
 	}
 	return priority
+}
+
+// relativeTime is the one rule both clients use for a time that is not shown in full:
+// "just now" under a minute, then minutes, hours and days, with no cut-off.
+func relativeTime(now, at time.Time) string {
+	elapsed := now.Sub(at)
+	switch {
+	case elapsed < time.Minute:
+		return "just now"
+	case elapsed < time.Hour:
+		return fmt.Sprintf("%d min ago", int(elapsed/time.Minute))
+	case elapsed < 24*time.Hour:
+		return fmt.Sprintf("%d h ago", int(elapsed/time.Hour))
+	default:
+		return fmt.Sprintf("%d d ago", int(elapsed/(24*time.Hour)))
+	}
+}
+
+// priorityBars is the signal-bars icon every priority label carries. CSS fills the bars the
+// label's own class names, so Low shows one, Medium two and High three.
+const priorityBars = `<svg class="bars" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><rect class="signal bar-1" x="0" y="6" width="2" height="6" rx="1"></rect><rect class="signal bar-2" x="5" y="3" width="2" height="9" rx="1"></rect><rect class="signal bar-3" x="10" y="0" width="2" height="12" rx="1"></rect></svg>`
+
+// statusPill returns a status as a tinted pill carrying the status's own class, so CSS
+// colours it and the name always shows beside the colour.
+func statusPill(status string) template.HTML {
+	key := template.HTMLEscapeString(status)
+	return template.HTML(`<span class="pill status-` + key + `">` + template.HTMLEscapeString(statusName(status)) + `</span>`)
+}
+
+// priorityLabel returns a priority as the signal-bars icon and the priority word, carrying
+// the priority's own class for the bars' colour.
+func priorityLabel(priority string) template.HTML {
+	key := template.HTMLEscapeString(priority)
+	return template.HTML(`<span class="priority priority-` + key + `">` + priorityBars + `<span>` + template.HTMLEscapeString(priorityName(priority)) + `</span></span>`)
 }
 
 // statusList returns every status with its display name, in their life order.
