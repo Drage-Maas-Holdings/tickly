@@ -218,7 +218,8 @@ def press(page, label):
 
 def menu(page, name):
     """The filter pill's menu whose icon is labelled name."""
-    trigger = page.locator("#filters").get_by_role("button", name=name, exact=True)
+    # A has= locator is resolved inside each .menu, so it starts from the page, not #filters.
+    trigger = page.get_by_role("button", name=name, exact=True)
     return page.locator("#filters .menu").filter(has=trigger)
 
 
