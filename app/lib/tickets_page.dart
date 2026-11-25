@@ -6,9 +6,6 @@ import 'ticket_page.dart';
 import 'widgets/empty_state.dart';
 import 'widgets/ticket_card.dart';
 
-/// The logo's purple, for the New ticket button.
-const _brandPurple = Color(0xFF614FEA);
-
 /// The two groups the home list is split into.
 enum _Tab { open, resolved }
 
@@ -83,11 +80,7 @@ class _TicketsPageState extends State<TicketsPage> {
         minimum: const EdgeInsets.all(16),
         child: FilledButton.icon(
           key: const Key('new-ticket-button'),
-          style: FilledButton.styleFrom(
-            backgroundColor: _brandPurple,
-            foregroundColor: Colors.white,
-            minimumSize: const Size.fromHeight(52),
-          ),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: _openSubmit,
           icon: const Icon(Icons.add),
           label: const Text('New ticket'),
