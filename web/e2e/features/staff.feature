@@ -141,4 +141,4 @@ Feature: The staff web screen
   Scenario: A missing ticket's message stays
     When I open the screen
     And I search for "TKT-0099"
-    Then "No ticket TKT-0099" shows in the toolbar's search form, and 12 seconds later it still shows
+    Then "No ticket TKT-0099" shows in the header's search form, and 12 seconds later it still shows

@@ -32,9 +32,10 @@ func newScreen(t *testing.T, api screen.API) http.Handler {
 	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow }, demoUser)
 }
 
-// TestNavbarShowsTheUserAndTheFilterPill checks that every page's navbar names the user with
-// their role and initials, and that the filter pill marks the filters the address sets.
-func TestNavbarShowsTheUserAndTheFilterPill(t *testing.T) {
+// TestNavbarShowsTheUserAndSearchAndTheToolbarThePill checks that every page's navbar has the
+// search field and names the user with their role and initials, and that the list's toolbar
+// holds the filter pill, marking the filters the address sets.
+func TestNavbarShowsTheUserAndSearchAndTheToolbarThePill(t *testing.T) {
 	api := &fakeAPI{tickets: []screen.Ticket{
 		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Team: "Applications", Priority: "high", Status: "triaged"},
 	}}
@@ -44,26 +45,37 @@ func TestNavbarShowsTheUserAndTheFilterPill(t *testing.T) {
 	ticket := get(t, handler, "/tickets/1").Body.String()
 	for page, body := range map[string]string{"list": list, "ticket": ticket} {
 		header := body[:strings.Index(body, "</header>")]
-		for _, want := range []string{"Demo staff", "Administrator", ">DS<", `id="filters"`, `name="team"`, `name="priority"`, `name="mine"`} {
+		for _, want := range []string{"Demo staff", "Administrator", ">DS<", `name="ref"`} {
 			if !strings.Contains(header, want) {
 				t.Errorf("the %s page's navbar lacks %s:\n%s", page, want, header)
 			}
 		}
+		if strings.Contains(header, `id="filters"`) {
+			t.Errorf("the %s page's navbar holds the filter pill:\n%s", page, header)
+		}
+	}
+	if strings.Contains(ticket, `id="filters"`) {
+		t.Errorf("the ticket page shows the filter pill:\n%s", ticket)
 	}
 
-	header := list[:strings.Index(list, "</header>")]
+	toolbar := list[strings.Index(list, `class="toolbar"`):]
+	toolbar = toolbar[:strings.Index(toolbar, `id="loading"`)]
 	for _, want := range []string{
+		`id="filters"`,
 		`name="team" value="Applications" checked`,
 		`name="priority" value="high" checked`,
 		`name="mine" value="1" checked`,
 		`name="status" value="" checked`,
 	} {
-		if !strings.Contains(header, want) {
-			t.Errorf("the pill does not mark %s:\n%s", want, header)
+		if !strings.Contains(toolbar, want) {
+			t.Errorf("the toolbar's pill lacks %s:\n%s", want, toolbar)
 		}
 	}
-	if strings.Contains(header, `name="team" value="" checked`) {
-		t.Errorf("the pill marks All teams with a team set:\n%s", header)
+	if strings.Contains(toolbar, `name="team" value="" checked`) {
+		t.Errorf("the pill marks All teams with a team set:\n%s", toolbar)
+	}
+	if strings.Contains(toolbar, `name="ref"`) {
+		t.Errorf("the toolbar still holds the search field:\n%s", toolbar)
 	}
 }
 

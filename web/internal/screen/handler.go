@@ -50,18 +50,11 @@ type listData struct {
 	Nav        navData
 }
 
-// navData is what the navbar shows: the user, and the filter pill with the filters the page
-// was opened with. Live is true on the list, where a pick swaps the view in place.
+// navData is what the navbar shows: the user, and the search's message about a reference
+// with no ticket.
 type navData struct {
-	User       User
-	Filter     Filter
-	Board      bool
-	Since      int64
-	Live       bool
-	Teams      []string
-	Statuses   []named
-	Priorities []named
-	ClearURL   string
+	User    User
+	Message string
 }
 
 // badge is the "N new" link beside the heading, which opens the current view with no
@@ -247,30 +240,14 @@ func fillView(data *listData, since int64, tickets []Ticket) {
 	}
 }
 
-// listNav is the navbar for the list page, with the pill set to the view's filters.
+// listNav is the navbar for the list page, with the search's message if there is one.
 func (s *server) listNav(data listData) navData {
-	return navData{
-		User:       s.user,
-		Filter:     data.Filter,
-		Board:      data.Board,
-		Since:      data.Since,
-		Live:       true,
-		Teams:      data.Teams,
-		Statuses:   data.Statuses,
-		Priorities: data.Priorities,
-		ClearURL:   data.ClearURL,
-	}
+	return navData{User: s.user, Message: data.Message}
 }
 
-// ticketNav is the navbar for a ticket page. Its pill starts with no filters, and a pick
-// opens the list with that filter.
+// ticketNav is the navbar for a ticket page.
 func (s *server) ticketNav() navData {
-	return navData{
-		User:       s.user,
-		Teams:      teamNames,
-		Statuses:   statusList(),
-		Priorities: priorityNames,
-	}
+	return navData{User: s.user}
 }
 
 // boardColumns groups the tickets into the four open columns, in life order, and keeps the

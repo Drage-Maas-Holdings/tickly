@@ -724,9 +724,9 @@ def banner_gone(page):
     expect(page.locator("#banner")).to_be_empty(timeout=12000)
 
 
-@then(parsers.parse('"{message}" shows in the toolbar\'s search form, and 12 seconds later it still shows'))
+@then(parsers.parse('"{message}" shows in the header\'s search form, and 12 seconds later it still shows'))
 def message_stays(page, message):
-    slot = page.locator(".toolbar form.search .message")
+    slot = page.locator("header form.search .message")
     expect(slot).to_have_text(message)
     page.wait_for_timeout(12000)
     expect(slot).to_have_text(message)

@@ -51,8 +51,8 @@ document.addEventListener("keydown", function (event) {
   });
 })();
 
-// A pick in the filter pill swaps the pill out of band, which drops keyboard focus. Put it
-// back on the choice that had it, so arrow keys keep moving through the menu.
+// A pick in the filter pill redraws the pill with the view, which drops keyboard focus. Put
+// it back on the choice that had it, so arrow keys keep moving through the menu.
 (function () {
   var focused = "";
   document.addEventListener("htmx:beforeRequest", function (event) {
@@ -73,7 +73,14 @@ document.addEventListener("keydown", function (event) {
 <header class="bar">
   <div class="bar-inner">
   <a class="brand" href="/">Tickly</a>
-  {{template "pill" .}}
+  <form class="search" method="get" action="/search" role="search">
+    <div class="search-field">
+      <svg class="search-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>
+      <input type="search" name="ref" placeholder="Find ticket, e.g. TKT-0001" aria-label="Find a ticket">
+    </div>
+    <button type="submit" class="visually-hidden" aria-label="Search tickets"></button>
+    {{with .Message}}<p class="message" role="status">{{.}}</p>{{end}}
+  </form>
   <div class="user">
     <span class="avatar user-avatar" aria-hidden="true">{{initials .User.Name}}</span>
     <span class="user-text"><span class="user-name">{{.User.Name}}</span> <span class="user-role">{{.User.Role}}</span></span>
@@ -82,11 +89,11 @@ document.addEventListener("keydown", function (event) {
 </header>
 {{end}}
 
-{{/* The filter pill. On the list it changes the view in place and swaps itself out of band,
-so its hidden view field and Clear filters follow the view. Elsewhere a pick opens the list. */}}
+{{/* The filter pill in the list's toolbar. It sits inside #view, so each pick and each poll
+redraws it with the view. */}}
 {{define "pill"}}
-<form id="filters" class="filters pill" method="get" action="/" aria-label="Filters"
-      {{if .Live}}hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-select-oob="#filters" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{else}}hx-on:change="this.requestSubmit()"{{end}}>
+<form id="filters" class="filters filter-pill" method="get" action="/" aria-label="Filters"
+      hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">
   {{if .Board}}<input type="hidden" name="view" value="board">{{end}}
   {{if .Since}}<input type="hidden" name="since" value="{{.Since}}">{{end}}
   <div class="menu{{if .Filter.Mine}} is-on{{end}}">
@@ -124,7 +131,7 @@ so its hidden view field and Clear filters follow the view. Elsewhere a pick ope
       {{end}}
     </fieldset>
   </div>
-  {{if .Filter.IsSet}}<a class="pill-clear" href="{{.ClearURL}}"{{if .Live}} hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-select-oob="#filters" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{end}}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg><span class="visually-hidden">Clear filters</span></a>{{end}}
+  {{if .Filter.IsSet}}<a class="pill-clear" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg><span class="visually-hidden">Clear filters</span></a>{{end}}
 </form>
 {{end}}
 
@@ -137,19 +144,12 @@ so its hidden view field and Clear filters follow the view. Elsewhere a pick ope
     <div class="toolbar">
       <h1>Tickets</h1>
       <nav class="segmented" aria-label="Views">
-        <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-select-oob="#filters" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if not .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>List</a>
-        <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-select-oob="#filters" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="6.25" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="11" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect></svg>Board</a>
+        <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if not .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>List</a>
+        <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="6.25" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="11" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect></svg>Board</a>
       </nav>
       <span class="count">{{.Count}} {{if eq .Count 1}}ticket{{else}}tickets{{end}}</span>
       {{template "badge" .Badge}}
-      <form id="search" class="search" method="get" action="/search" role="search" hx-preserve="true">
-        <div class="search-field">
-          <svg class="search-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>
-          <input type="search" name="ref" placeholder="Find ticket, e.g. TKT-0001" aria-label="Find a ticket">
-        </div>
-        <button type="submit" class="visually-hidden" aria-label="Search tickets"></button>
-        {{with .Message}}<p class="message" role="status">{{.}}</p>{{end}}
-      </form>
+      {{template "pill" .}}
     </div>
     <div id="loading" class="loading-bar" aria-hidden="true"></div>
     {{if not .Down}}{{if .Board}}{{template "board" .}}{{else}}{{template "rows" .}}{{end}}{{end}}
@@ -196,7 +196,7 @@ so its hidden view field and Clear filters follow the view. Elsewhere a pick ope
 <div class="empty-state">
   <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
   <p>No tickets match these filters</p>
-  <a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-select-oob="#filters" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>
+  <a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>
 </div>
 {{end}}
 

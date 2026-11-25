@@ -72,7 +72,6 @@ body {
 .search {
   position: relative;
   z-index: 1;
-  margin-left: auto;
 }
 
 .search-field {
@@ -219,10 +218,10 @@ h2 {
 }
 
 /* The navbar's filter pill: one icon per filter, each opening its choices on hover or focus. */
-.pill {
+.filter-pill {
   flex-wrap: nowrap;
   gap: 2px;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 3px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -238,9 +237,9 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  min-height: 32px;
-  height: 32px;
+  width: 36px;
+  min-height: 28px;
+  height: 28px;
   padding: 0;
   background: none;
   color: var(--muted);
@@ -279,6 +278,13 @@ h2 {
   margin: 0;
   padding: var(--space-2);
   transform: translateX(-50%);
+}
+
+/* The pill sits at the toolbar's right edge, so its menus open leftwards from the icon. */
+.toolbar .menu-panel {
+  left: auto;
+  right: 0;
+  transform: none;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -335,8 +341,8 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   color: var(--accent);
   border-radius: 999px;
 }
@@ -391,8 +397,8 @@ h2 {
     flex-wrap: wrap;
   }
 
-  .toolbar .search {
-    flex-basis: 100%;
+  .bar-inner {
+    grid-template-columns: auto 1fr auto;
   }
 
   .search-field {
