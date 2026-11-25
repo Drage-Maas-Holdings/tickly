@@ -106,6 +106,8 @@ class TicklyColors extends ThemeExtension<TicklyColors> {
 ThemeData appTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFF614FEA),
+    // Fidelity keeps the logo's saturated purple; the default tonal spot fades it.
+    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     brightness: brightness,
   );
   final radius = BorderRadius.circular(12);
