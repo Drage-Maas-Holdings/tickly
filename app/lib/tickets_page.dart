@@ -31,27 +31,17 @@ class _TicketsPageState extends State<TicketsPage> {
   List<TicketSummary>? _tickets;
   String? _error;
   _Tab _tab = _Tab.open;
-  bool _extended = true;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     _load();
   }
 
   @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
-  }
-
-  /// The New ticket button shows its label while the list is at the top, and
-  /// shrinks to the icon once the user scrolls down.
-  void _onScroll() {
-    final extended = !_scroll.hasClients || _scroll.offset <= 0;
-    if (extended != _extended) setState(() => _extended = extended);
   }
 
   Future<void> _load() async {
@@ -86,12 +76,15 @@ class _TicketsPageState extends State<TicketsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('new-ticket-button'),
-        isExtended: _extended,
-        onPressed: _openSubmit,
-        icon: const Icon(Icons.add),
-        label: const Text('New ticket'),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.all(16),
+        child: FilledButton.icon(
+          key: const Key('new-ticket-button'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: _openSubmit,
+          icon: const Icon(Icons.add),
+          label: const Text('New ticket'),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -99,7 +92,22 @@ class _TicketsPageState extends State<TicketsPage> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            const SliverAppBar.large(title: Text('My tickets')),
+            SliverAppBar(
+              pinned: true,
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    'assets/logo.png',
+                    width: 32,
+                    height: 32,
+                    semanticLabel: 'Tickly',
+                  ),
+                  const SizedBox(width: 12),
+                  const Text('My tickets'),
+                ],
+              ),
+            ),
             ..._content(),
           ],
         ),
@@ -186,7 +194,7 @@ class _TicketsPageState extends State<TicketsPage> {
         )
       else
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           sliver: SliverList.separated(
             itemCount: visible.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),

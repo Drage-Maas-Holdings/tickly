@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+/// The logo's purple. Buttons, selections and focus rings use it in both
+/// brightnesses, with white text on it (5.5:1).
+const brandPurple = Color(0xFF614FEA);
+
 /// The status and priority colours the app's widgets read from the theme.
 ///
 /// They are the same hues the staff screen uses, and the light theme takes the
@@ -104,10 +108,18 @@ class TicklyColors extends ThemeExtension<TicklyColors> {
 
 /// The app's theme for one brightness, built from the shared seed.
 ThemeData appTheme(Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF14B8A6),
+  final seeded = ColorScheme.fromSeed(
+    seedColor: brandPurple,
+    // Fidelity keeps the logo's saturated purple; the default tonal spot fades it.
+    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     brightness: brightness,
   );
+  // The dark scheme lightens primary to a pale lavender, which reads as faded,
+  // so fills take the logo's purple in both brightnesses.
+  final scheme = seeded.copyWith(primary: brandPurple, onPrimary: Colors.white);
+  // Text drawn in the accent colour keeps the seeded tone, which is lighter in
+  // dark mode, so it stays readable on dark surfaces.
+  final accentText = seeded.primary;
   final radius = BorderRadius.circular(12);
   final buttonShape = RoundedRectangleBorder(borderRadius: radius);
 
@@ -117,6 +129,18 @@ ThemeData appTheme(Brightness brightness) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       border: OutlineInputBorder(borderRadius: radius),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.error)
+              ? scheme.error
+              : states.contains(WidgetState.focused)
+              ? accentText
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: accentText),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
