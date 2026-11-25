@@ -7,9 +7,12 @@ import 'ticket_page.dart';
 /// The requester's tickets. It loads them when it opens, when the user pulls down and
 /// after a ticket is submitted.
 class TicketsPage extends StatefulWidget {
-  const TicketsPage({super.key, required this.api});
+  const TicketsPage({super.key, required this.api, required this.now});
 
   final ApiClient api;
+
+  /// The clock the screen reads for relative times.
+  final DateTime Function() now;
 
   @override
   State<TicketsPage> createState() => _TicketsPageState();

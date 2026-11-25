@@ -1,29 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/// One event's time as local "24 November 2026, 09:00", in 24-hour form.
-String _formatTime(DateTime at) {
-  final local = at.toLocal();
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
-  return '${local.day} ${_months[local.month - 1]} ${local.year}, $hour:$minute';
-}
+import 'ticket_time.dart';
 
 /// One ticket with its status, team, priority and timeline. It loads when it opens and
 /// when the user pulls down.
@@ -179,7 +157,7 @@ class _TicketPageState extends State<TicketPage> {
               ListTile(
                 key: Key('event-${event.status}'),
                 title: Text(statusNames[event.status] ?? event.status),
-                trailing: Text(_formatTime(event.at)),
+                trailing: Text(fullTime(event.at)),
               ),
           ],
         ),
