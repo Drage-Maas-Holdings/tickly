@@ -216,8 +216,23 @@ def press(page, label):
     answer.value.finished()
 
 
+def menu(page, name):
+    """The filter pill's menu whose icon is labelled name."""
+    trigger = page.locator("#filters").get_by_role("button", name=name, exact=True)
+    return page.locator("#filters .menu").filter(has=trigger)
+
+
+def pick(page, name, choice):
+    """Hover a pill icon to open its menu, then pick a choice. The pick swaps the view, and
+    the pill with it, so wait for the view to settle before the next step acts."""
+    target = menu(page, name)
+    target.get_by_role("button", name=name, exact=True).hover()
+    target.get_by_label(choice, exact=True).check()
+    expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-(request|settling)\b"))
+
+
 def pick_filters(page, team):
-    page.select_option("select[name=team]", team)
+    pick(page, "Team", team)
     expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
 
 
@@ -348,27 +363,27 @@ def opened_screen(page, servers):
 @when(parsers.parse("I pick team {team} and priority {priority}"))
 def picked_filters(page, team, priority):
     pick_filters(page, team)
-    page.select_option("select[name=priority]", priority)
+    pick(page, "Priority", priority)
     wait_for_rows(page, 1)
 
 
 @when("I turn on My tickets")
 def turned_on_mine(page):
-    page.get_by_role("button", name="My tickets").click()
-    expect(page.get_by_role("button", name="My tickets")).to_have_attribute("aria-pressed", "true")
+    pick(page, "My tickets", "My tickets")
+    expect(menu(page, "My tickets").get_by_label("My tickets", exact=True)).to_be_checked()
     wait_for_rows(page, 1)
 
 
 @when(parsers.parse("I pick team {team}"))
 def picked_team(page, team):
-    page.select_option("select[name=team]", team)
+    pick(page, "Team", team)
     expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
 
 
 @when(parsers.parse("I pick team {team} and status {status}"))
 def picked_team_and_status(page, team, status):
-    page.select_option("select[name=team]", team)
-    page.select_option("select[name=status]", status)
+    pick(page, "Team", team)
+    pick(page, "Status", status)
     wait_for_rows(page, 1)
 
 
@@ -399,7 +414,7 @@ def no_apply_button(page):
 
 @when("I switch to Board")
 def switched_to_board(page, scenario):
-    scenario["team_x"] = page.locator("select[name=team]").bounding_box()["x"]
+    scenario["team_x"] = menu(page, "Team").bounding_box()["x"]
     page.get_by_role("link", name="Board").click()
     expect(page.locator(".board")).to_be_visible()
     expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
@@ -410,14 +425,9 @@ def cleared_the_filters(page):
     page.locator(".filters").get_by_role("link", name="Clear filters").click()
 
 
-@then(parsers.parse("the Team select reads {team}"))
-def team_select_reads(page, team):
-    value = "" if team == "All teams" else team
-    expect(page.locator("select[name=team]")).to_have_value(value)
-    label = page.locator("select[name=team]").evaluate(
-        "select => select.options[select.selectedIndex].textContent"
-    )
-    assert team in label, label
+@then(parsers.parse("the Team filter reads {team}"))
+def team_filter_reads(page, team):
+    expect(menu(page, "Team").get_by_label(team, exact=True)).to_be_checked()
 
 
 @then("the board still shows")
@@ -427,15 +437,15 @@ def board_still_shows(page):
 
 @then("the Status filter is hidden")
 def status_filter_hidden(page):
-    status = page.locator("select[name=status]")
+    status = menu(page, "Status")
     expect(status).to_have_count(1)
-    expect(status).to_be_hidden()
+    expect(status).to_have_css("visibility", "hidden")
 
 
-@then("the Team select has not moved")
-def team_select_has_not_moved(page, scenario):
-    moved = page.locator("select[name=team]").bounding_box()["x"] - scenario["team_x"]
-    assert abs(moved) < 1, f"the Team select moved {moved}px"
+@then("the Team filter has not moved")
+def team_filter_has_not_moved(page, scenario):
+    moved = menu(page, "Team").bounding_box()["x"] - scenario["team_x"]
+    assert abs(moved) < 1, f"the Team filter moved {moved}px"
 
 
 @when(parsers.parse('I click the Team cell of the "{subject}" row'))
@@ -491,7 +501,7 @@ def switched_to_board_and_picked(page, servers, team):
     # htmx binds the swapped view's triggers when it settles, so wait for that before
     # picking a filter.
     expect(page.locator("#view")).not_to_have_class(re.compile(r"\bhtmx-settling\b"))
-    page.select_option("select[name=team]", team)
+    pick(page, "Team", team)
     expect(page.locator(".board .card")).to_have_count(1)
 
 
@@ -534,7 +544,7 @@ def only_row(page, subject):
 
 @then(parsers.parse('the filter still shows {team} and only "{subject}" shows'))
 def filter_kept(page, team, subject):
-    assert page.locator("select[name=team]").input_value() == team
+    expect(menu(page, "Team").get_by_label(team, exact=True)).to_be_checked()
     wait_for_rows(page, 1)
     expect(page.locator("#view")).to_contain_text(subject)
     expect(page.locator("#view")).not_to_contain_text("Cannot sign in")
@@ -608,15 +618,15 @@ def column_kept_its_place(page, scenario):
     assert focused == scenario["focused"], (focused, scenario["focused"])
 
 
-@when("I focus the Team select")
-def focused_team_select(page, scenario):
+@when("I focus the Team filter")
+def focused_team_filter(page, scenario):
     scenario["rows_requests"] = []
     page.on(
         "request",
         lambda request: scenario["rows_requests"].append(request.url) if "/rows" in request.url else None,
     )
-    page.locator("select[name=team]").focus()
-    assert page.evaluate("document.activeElement && document.activeElement.name") == "team"
+    menu(page, "Team").get_by_role("button", name="Team", exact=True).focus()
+    assert page.evaluate("!!document.activeElement.closest('#filters')")
 
 
 @then('no "/rows" request was sent')
@@ -628,8 +638,8 @@ def no_rows_request(scenario):
 def board_and_filter_kept(page):
     assert "view=board" in page.url
     expect(page.locator(".board")).to_be_visible()
-    expect(page.locator("select[name=status]")).to_be_hidden()
-    assert page.locator("select[name=team]").input_value() == "Field support"
+    expect(menu(page, "Status")).to_have_css("visibility", "hidden")
+    expect(menu(page, "Team").get_by_label("Field support", exact=True)).to_be_checked()
     expect(page.locator('section[data-column="triaged"]')).to_contain_text("Printer jams")
 
 
@@ -689,7 +699,7 @@ def new_ticket_in_the_list(page, subject, badge):
 
 @then("no filter is picked and no badge shows")
 def no_filter_and_no_badge(page):
-    assert page.locator("select[name=team]").input_value() == ""
+    expect(menu(page, "Team").get_by_label("All teams", exact=True)).to_be_checked()
     expect(page.locator("#badge")).to_be_empty()
 
 
@@ -704,9 +714,9 @@ def banner_gone(page):
     expect(page.locator("#banner")).to_be_empty(timeout=12000)
 
 
-@then(parsers.parse('"{message}" shows in the header\'s search form, and 12 seconds later it still shows'))
+@then(parsers.parse('"{message}" shows in the toolbar\'s search form, and 12 seconds later it still shows'))
 def message_stays(page, message):
-    slot = page.locator("header form.search .message")
+    slot = page.locator(".toolbar form.search .message")
     expect(slot).to_have_text(message)
     page.wait_for_timeout(12000)
     expect(slot).to_have_text(message)

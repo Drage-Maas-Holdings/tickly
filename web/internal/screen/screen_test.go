@@ -22,11 +22,49 @@ import (
 // fixedNow is the clock the tests give the screen, so relative times are fixed.
 var fixedNow = time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
 
-// newScreen returns the screen's handler with a logger that discards its output and a fixed
-// clock.
+// demoUser is the staff member the tests' screen shows in its navbar.
+var demoUser = screen.User{Name: "Demo staff", Role: "Administrator"}
+
+// newScreen returns the screen's handler with a logger that discards its output, a fixed
+// clock and the demo user.
 func newScreen(t *testing.T, api screen.API) http.Handler {
 	t.Helper()
-	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
+	return screen.New(api, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow }, demoUser)
+}
+
+// TestNavbarShowsTheUserAndTheFilterPill checks that every page's navbar names the user with
+// their role and initials, and that the filter pill marks the filters the address sets.
+func TestNavbarShowsTheUserAndTheFilterPill(t *testing.T) {
+	api := &fakeAPI{tickets: []screen.Ticket{
+		{ID: 1, Reference: "TKT-0001", Subject: "Printer jams", Team: "Applications", Priority: "high", Status: "triaged"},
+	}}
+	handler := newScreen(t, api)
+
+	list := get(t, handler, "/?team=Applications&priority=high&mine=1").Body.String()
+	ticket := get(t, handler, "/tickets/1").Body.String()
+	for page, body := range map[string]string{"list": list, "ticket": ticket} {
+		header := body[:strings.Index(body, "</header>")]
+		for _, want := range []string{"Demo staff", "Administrator", ">DS<", `id="filters"`, `name="team"`, `name="priority"`, `name="mine"`} {
+			if !strings.Contains(header, want) {
+				t.Errorf("the %s page's navbar lacks %s:\n%s", page, want, header)
+			}
+		}
+	}
+
+	header := list[:strings.Index(list, "</header>")]
+	for _, want := range []string{
+		`name="team" value="Applications" checked`,
+		`name="priority" value="high" checked`,
+		`name="mine" value="1" checked`,
+		`name="status" value="" checked`,
+	} {
+		if !strings.Contains(header, want) {
+			t.Errorf("the pill does not mark %s:\n%s", want, header)
+		}
+	}
+	if strings.Contains(header, `name="team" value="" checked`) {
+		t.Errorf("the pill marks All teams with a team set:\n%s", header)
+	}
 }
 
 func get(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
@@ -344,7 +382,7 @@ func TestPagesNeverContainTheStaffToken(t *testing.T) {
 	}))
 	defer api.Close()
 
-	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
+	handler := screen.New(apiclient.New(api.URL, token), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow }, demoUser)
 	for _, target := range []string{"/", "/tickets/1", "/search?ref=TKT-0001", "/tickets/1"} {
 		recorder := get(t, handler, target)
 		if body := recorder.Body.String(); strings.Contains(body, token) {
@@ -711,7 +749,7 @@ func TestEmptyListSaysWhy(t *testing.T) {
 // escapes taken out, as the browser reads it.
 func clearFiltersHref(t *testing.T, body string) string {
 	t.Helper()
-	match := regexp.MustCompile(`href="([^"]+)"[^>]*>Clear filters<`).FindStringSubmatch(body)
+	match := regexp.MustCompile(`href="([^"]+)"[^>]*>(?:<svg.*?</svg>)?(?:<span[^>]*>)?Clear filters<`).FindStringSubmatch(body)
 	if match == nil {
 		t.Fatalf("the page has no Clear filters link:\n%s", body)
 	}

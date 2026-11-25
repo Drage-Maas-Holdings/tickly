@@ -14,9 +14,17 @@ import (
 
 // server holds what every handler needs.
 type server struct {
-	api API
-	log *slog.Logger
-	now func() time.Time
+	api  API
+	log  *slog.Logger
+	now  func() time.Time
+	user User
+}
+
+// User is the staff member the navbar names. It comes from the server's config, because
+// there is no sign-in yet.
+type User struct {
+	Name string
+	Role string
 }
 
 // listData is what the list page's template shows.
@@ -39,6 +47,21 @@ type listData struct {
 	BoardURL   string
 	ClearURL   string
 	PollURL    string
+	Nav        navData
+}
+
+// navData is what the navbar shows: the user, and the filter pill with the filters the page
+// was opened with. Live is true on the list, where a pick swaps the view in place.
+type navData struct {
+	User       User
+	Filter     Filter
+	Board      bool
+	Since      int64
+	Live       bool
+	Teams      []string
+	Statuses   []named
+	Priorities []named
+	ClearURL   string
 }
 
 // badge is the "N new" link beside the heading, which opens the current view with no
@@ -68,13 +91,14 @@ type ticketData struct {
 	Ticket Ticket
 	Move   *nextMove
 	Reason string
+	Nav    navData
 }
 
 // New returns the staff screen's handler. The API it calls is the screen's only source of
 // data, and the browser never sees the staff token. Cross-site posts are refused, because
 // another site's page must not move a ticket from a staff member's browser.
-func New(api API, log *slog.Logger, now func() time.Time) http.Handler {
-	s := &server{api: api, log: log, now: now}
+func New(api API, log *slog.Logger, now func() time.Time, user User) http.Handler {
+	s := &server{api: api, log: log, now: now, user: user}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
@@ -109,6 +133,7 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 		var tickets []Ticket
 		if tickets, err = s.api.ListTickets(r.Context(), data.Filter); err == nil {
 			fillView(&data, since, tickets)
+			data.Nav = s.listNav(data)
 			s.render(w, status, "list", data)
 			return
 		}
@@ -117,6 +142,7 @@ func (s *server) showList(w http.ResponseWriter, r *http.Request, status int, me
 	data.Down = true
 	data.Banner = banner{Text: apiDownBanner}
 	fillView(&data, 0, nil)
+	data.Nav = s.listNav(data)
 	s.render(w, status, "list", data)
 }
 
@@ -221,6 +247,32 @@ func fillView(data *listData, since int64, tickets []Ticket) {
 	}
 }
 
+// listNav is the navbar for the list page, with the pill set to the view's filters.
+func (s *server) listNav(data listData) navData {
+	return navData{
+		User:       s.user,
+		Filter:     data.Filter,
+		Board:      data.Board,
+		Since:      data.Since,
+		Live:       true,
+		Teams:      data.Teams,
+		Statuses:   data.Statuses,
+		Priorities: data.Priorities,
+		ClearURL:   data.ClearURL,
+	}
+}
+
+// ticketNav is the navbar for a ticket page. Its pill starts with no filters, and a pick
+// opens the list with that filter.
+func (s *server) ticketNav() navData {
+	return navData{
+		User:       s.user,
+		Teams:      teamNames,
+		Statuses:   statusList(),
+		Priorities: priorityNames,
+	}
+}
+
 // boardColumns groups the tickets into the four open columns, in life order, and keeps the
 // API's newest-first order inside each. Submitted and closed tickets have no column.
 func boardColumns(tickets []Ticket) []column {
@@ -284,7 +336,9 @@ func (s *server) ticket(w http.ResponseWriter, r *http.Request) {
 		s.apiFailed(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "ticketPage", newTicketData(ticket, ""))
+	data := newTicketData(ticket, "")
+	data.Nav = s.ticketNav()
+	s.render(w, http.StatusOK, "ticketPage", data)
 }
 
 // move makes the ticket page's move and answers with the ticket as it stands, or with the
@@ -323,6 +377,7 @@ func (s *server) move(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, "ticket", data)
 		return
 	}
+	data.Nav = s.ticketNav()
 	s.render(w, http.StatusOK, "ticketPage", data)
 }
 

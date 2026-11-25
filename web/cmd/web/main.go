@@ -29,6 +29,8 @@ type config struct {
 	listen     string
 	apiURL     string
 	staffToken string
+	staffName  string
+	staffRole  string
 }
 
 // loadConfig reads the environment. It refuses an empty API_URL or STAFF_TOKEN, because the
@@ -46,7 +48,17 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if staffToken == "" {
 		return config{}, errors.New("STAFF_TOKEN is not set; it is the staff member's secret token")
 	}
-	return config{listen: listen, apiURL: apiURL, staffToken: staffToken}, nil
+	// The navbar names the staff member the token belongs to. There is no sign-in yet, so
+	// the name and role are config, with the demo user's as defaults.
+	staffName := getenv("STAFF_NAME")
+	if staffName == "" {
+		staffName = "Demo staff"
+	}
+	staffRole := getenv("STAFF_ROLE")
+	if staffRole == "" {
+		staffRole = "Administrator"
+	}
+	return config{listen: listen, apiURL: apiURL, staffToken: staffToken, staffName: staffName, staffRole: staffRole}, nil
 }
 
 func run(log *slog.Logger, getenv func(string) string) error {
@@ -56,7 +68,7 @@ func run(log *slog.Logger, getenv func(string) string) error {
 	}
 	server := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           screen.New(apiclient.New(cfg.apiURL, cfg.staffToken), log, time.Now),
+		Handler:           screen.New(apiclient.New(cfg.apiURL, cfg.staffToken), log, time.Now, screen.User{Name: cfg.staffName, Role: cfg.staffRole}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

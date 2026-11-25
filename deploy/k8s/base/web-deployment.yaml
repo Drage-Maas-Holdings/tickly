@@ -41,6 +41,11 @@ spec:
                 secretKeyRef:
                   name: api-tokens
                   key: staff-token
+            # The navbar's name and role for that user, until sign-in replaces them.
+            - name: STAFF_NAME
+              value: Demo staff
+            - name: STAFF_ROLE
+              value: Administrator
           readinessProbe:
             httpGet:
               path: /healthz

@@ -5,7 +5,7 @@
 {{template "head"}}
 </head>
 <body>
-{{template "header" ""}}
+{{template "header" .Nav}}
 <main>
   <p class="back"><a href="/">All tickets</a></p>
   <h1><span class="reference">{{.Ticket.Reference}}</span> {{.Ticket.Subject}}</h1>
