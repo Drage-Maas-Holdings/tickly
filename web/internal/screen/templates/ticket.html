@@ -1,0 +1,15 @@
+{{define "ticketPage"}}<!doctype html>
+<html lang="en">
+<head>
+<title>{{.Ticket.Reference}} {{.Ticket.Subject}} · Tickly</title>
+{{template "head"}}
+</head>
+<body>
+{{template "header" ""}}
+<main>
+  <p class="back"><a href="/">All tickets</a></p>
+  <h1><span class="reference">{{.Ticket.Reference}}</span> {{.Ticket.Subject}}</h1>
+  {{template "ticket" .}}
+</main>
+</body>
+</html>{{end}}

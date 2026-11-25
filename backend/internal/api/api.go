@@ -49,16 +49,18 @@ type eventJSON struct {
 }
 
 type ticketJSON struct {
-	ID          int64        `json:"id"`
-	Reference   string       `json:"reference"`
-	Subject     string       `json:"subject"`
-	Description string       `json:"description"`
-	Category    string       `json:"category"`
-	Priority    string       `json:"priority"`
-	Status      store.Status `json:"status"`
-	Team        string       `json:"team"`
-	CreatedAt   time.Time    `json:"created_at"`
-	Events      []eventJSON  `json:"events,omitempty"`
+	ID             int64        `json:"id"`
+	Reference      string       `json:"reference"`
+	Subject        string       `json:"subject"`
+	Description    string       `json:"description"`
+	Category       string       `json:"category"`
+	Priority       string       `json:"priority"`
+	Status         store.Status `json:"status"`
+	Team           string       `json:"team"`
+	AssigneeName   string       `json:"assignee_name,omitempty"`
+	ResolutionNote string       `json:"resolution_note,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
+	Events         []eventJSON  `json:"events,omitempty"`
 }
 
 // New returns the API's handler. Everything it offers sits under /v1/, and /healthz sits
@@ -127,6 +129,64 @@ func New(s store.Store, log *slog.Logger, tokens Tokens) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
 	})
+	requester("POST /v1/tickets/{id}/close", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+			return
+		}
+		if _, err := s.GetTicket(r.Context(), requesterID(r), id); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+				return
+			}
+			storeFailed(w, log, err)
+			return
+		}
+		ticket, err := s.MoveTicket(r.Context(), id, store.StatusClosed, "")
+		if err != nil {
+			moveFailed(w, log, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
+	})
+	mux.HandleFunc("GET /v1/staff/tickets", requireStaff(tokens, func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := staffFilter(w, r)
+		if !ok {
+			return
+		}
+		tickets, err := s.ListAllTickets(r.Context(), filter)
+		if err != nil {
+			if errors.Is(err, store.ErrUnknownTeam) || errors.Is(err, store.ErrUnknownStatus) || errors.Is(err, store.ErrUnknownPriority) {
+				writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Content", err.Error())
+				return
+			}
+			storeFailed(w, log, err)
+			return
+		}
+		out := make([]ticketJSON, 0, len(tickets))
+		for _, ticket := range tickets {
+			out = append(out, toTicketJSON(ticket))
+		}
+		writeJSON(w, http.StatusOK, out)
+	}))
+	mux.HandleFunc("GET /v1/staff/tickets/{id}", requireStaff(tokens, func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+			return
+		}
+		ticket, err := s.GetAnyTicket(r.Context(), id)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeProblem(w, http.StatusNotFound, "Not Found", "no ticket with that id")
+				return
+			}
+			storeFailed(w, log, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toTicketJSON(ticket))
+	}))
 	mux.HandleFunc("POST /v1/staff/tickets/{id}/assign", requireStaff(tokens, func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
@@ -137,7 +197,11 @@ func New(s store.Store, log *slog.Logger, tokens Tokens) http.Handler {
 		if !decode(w, r, &req) {
 			return
 		}
-		ticket, err := s.AssignTicket(r.Context(), id, req.StaffID)
+		staff := req.StaffID
+		if staff == 0 {
+			staff = staffID(r)
+		}
+		ticket, err := s.AssignTicket(r.Context(), id, staff)
 		if err != nil {
 			moveFailed(w, log, err)
 			return
@@ -176,15 +240,17 @@ func New(s store.Store, log *slog.Logger, tokens Tokens) http.Handler {
 // stored.
 func toTicketJSON(ticket store.Ticket) ticketJSON {
 	out := ticketJSON{
-		ID:          ticket.ID,
-		Reference:   fmt.Sprintf("TKT-%04d", ticket.ID),
-		Subject:     ticket.Subject,
-		Description: ticket.Description,
-		Category:    ticket.Category,
-		Priority:    ticket.Priority,
-		Status:      ticket.Status,
-		Team:        ticket.Team,
-		CreatedAt:   ticket.CreatedAt,
+		ID:             ticket.ID,
+		Reference:      fmt.Sprintf("TKT-%04d", ticket.ID),
+		Subject:        ticket.Subject,
+		Description:    ticket.Description,
+		Category:       ticket.Category,
+		Priority:       ticket.Priority,
+		Status:         ticket.Status,
+		Team:           ticket.Team,
+		AssigneeName:   ticket.AssigneeName,
+		ResolutionNote: ticket.ResolutionNote,
+		CreatedAt:      ticket.CreatedAt,
 	}
 	for _, event := range ticket.Events {
 		out.Events = append(out.Events, eventJSON{Status: event.Status, At: event.At})
@@ -220,12 +286,12 @@ func requesterID(r *http.Request) int64 {
 }
 
 // requireStaff answers 401 for a missing or unknown token and 403 for a requester token,
-// and otherwise calls next.
+// and otherwise calls next with the staff id in the request context.
 func requireStaff(tokens Tokens, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearerToken(r)
-		if _, ok := tokenID(token, tokens.Staff); ok {
-			next(w, r)
+		if id, ok := tokenID(token, tokens.Staff); ok {
+			next(w, r.WithContext(context.WithValue(r.Context(), staffKey{}, id)))
 			return
 		}
 		if _, requester := tokenID(token, tokens.Requesters); requester {
@@ -234,6 +300,39 @@ func requireStaff(tokens Tokens, next http.HandlerFunc) http.HandlerFunc {
 		}
 		writeProblem(w, http.StatusUnauthorized, "Unauthorized", "a staff token is needed")
 	}
+}
+
+// staffKey carries the caller's staff id from the token check to the handler.
+type staffKey struct{}
+
+// staffID returns the caller's staff id, which requireStaff reads from the token.
+func staffID(r *http.Request) int64 {
+	id, _ := r.Context().Value(staffKey{}).(int64)
+	return id
+}
+
+// staffFilter reads the staff list's query parameters. It writes the problem and returns
+// false when one of them is not understood.
+func staffFilter(w http.ResponseWriter, r *http.Request) (store.TicketFilter, bool) {
+	q := r.URL.Query()
+	filter := store.TicketFilter{Team: q.Get("team"), Status: q.Get("status"), Priority: q.Get("priority")}
+	if after := q.Get("after"); after != "" {
+		id, err := strconv.ParseInt(after, 10, 64)
+		if err != nil {
+			writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Content", "after must be a whole number")
+			return store.TicketFilter{}, false
+		}
+		filter.AfterID = id
+	}
+	switch assignee := q.Get("assignee"); assignee {
+	case "":
+	case "me":
+		filter.AssigneeID = staffID(r)
+	default:
+		writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Content", "assignee must be me")
+		return store.TicketFilter{}, false
+	}
+	return filter, true
 }
 
 // bearerToken returns the token after "Bearer ", or "" when the header is not that.

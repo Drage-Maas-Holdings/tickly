@@ -216,6 +216,87 @@ func (s *SQLite) GetTicket(ctx context.Context, requesterID, id int64) (Ticket, 
 	return ticket, nil
 }
 
+// ListAllTickets returns every requester's tickets that match the filter, newest first.
+func (s *SQLite) ListAllTickets(ctx context.Context, filter TicketFilter) ([]Ticket, error) {
+	where := []string{}
+	args := []any{}
+	if filter.Team != "" {
+		var known int
+		err := s.read.QueryRowContext(ctx, "SELECT 1 FROM teams WHERE name = ?", filter.Team).Scan(&known)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrUnknownTeam
+		}
+		if err != nil {
+			return nil, err
+		}
+		where = append(where, "tm.name = ?")
+		args = append(args, filter.Team)
+	}
+	if filter.Status != "" {
+		if !KnownStatus(Status(filter.Status)) {
+			return nil, ErrUnknownStatus
+		}
+		where = append(where, "t.status = ?")
+		args = append(args, filter.Status)
+	}
+	if filter.Priority != "" {
+		var known int
+		err := s.read.QueryRowContext(ctx, "SELECT 1 FROM priorities WHERE key = ?", filter.Priority).Scan(&known)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrUnknownPriority
+		}
+		if err != nil {
+			return nil, err
+		}
+		where = append(where, "t.priority = ?")
+		args = append(args, filter.Priority)
+	}
+	if filter.AssigneeID != 0 {
+		where = append(where, "t.assignee_id = ?")
+		args = append(args, filter.AssigneeID)
+	}
+	if filter.AfterID != 0 {
+		where = append(where, "t.id > ?")
+		args = append(args, filter.AfterID)
+	}
+	query := ticketColumns
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	query += " ORDER BY t.created_at DESC, t.id DESC"
+	rows, err := s.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tickets := []Ticket{}
+	for rows.Next() {
+		ticket, err := scanTicket(rows)
+		if err != nil {
+			return nil, err
+		}
+		tickets = append(tickets, ticket)
+	}
+	return tickets, rows.Err()
+}
+
+// GetAnyTicket returns any requester's ticket with its events, oldest first.
+func (s *SQLite) GetAnyTicket(ctx context.Context, id int64) (Ticket, error) {
+	ticket, err := scanTicket(s.read.QueryRowContext(ctx, ticketColumns+`
+		WHERE t.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Ticket{}, ErrNotFound
+	}
+	if err != nil {
+		return Ticket{}, err
+	}
+	ticket.Events, err = eventsOf(ctx, s.read, id)
+	if err != nil {
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
 // queryer is what both *sql.DB and *sql.Tx offer for a select.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -244,11 +325,13 @@ func eventsOf(ctx context.Context, q queryer, id int64) ([]Event, error) {
 	return events, rows.Err()
 }
 
-// ticketColumns selects a ticket with its team's name.
+// ticketColumns selects a ticket with its team's and assignee's names.
 const ticketColumns = `
 	SELECT t.id, t.requester_id, t.subject, t.description, t.category, t.priority, t.status,
-	       tm.name, COALESCE(t.assignee_id, 0), COALESCE(t.resolution_note, ''), t.created_at
-	FROM tickets t JOIN teams tm ON tm.id = t.team_id`
+	       tm.name, COALESCE(t.assignee_id, 0), COALESCE(s.name, ''), COALESCE(t.resolution_note, ''), t.created_at
+	FROM tickets t
+	JOIN teams tm ON tm.id = t.team_id
+	LEFT JOIN staff_users s ON s.id = t.assignee_id`
 
 // scanner is what both *sql.Row and *sql.Rows satisfy.
 type scanner interface {
@@ -261,7 +344,7 @@ func scanTicket(row scanner) (Ticket, error) {
 	var status, created string
 	err := row.Scan(&ticket.ID, &ticket.RequesterID, &ticket.Subject, &ticket.Description,
 		&ticket.Category, &ticket.Priority, &status, &ticket.Team, &ticket.Assignee,
-		&ticket.ResolutionNote, &created)
+		&ticket.AssigneeName, &ticket.ResolutionNote, &created)
 	if err != nil {
 		return Ticket{}, err
 	}

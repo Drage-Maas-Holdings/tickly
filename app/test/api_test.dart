@@ -94,6 +94,9 @@ void main() {
               'reference': 'TKT-0001',
               'subject': 'Printer jams',
               'status': 'triaged',
+              'priority': 'high',
+              'team': 'Field support',
+              'created_at': '2026-11-24T09:00:00Z',
             },
           ]),
           200,
@@ -133,6 +136,105 @@ void main() {
     expect(ticket.team, 'Field support');
     expect(ticket.events.first.status, 'submitted');
     expect(ticket.events.first.at, DateTime.utc(2026, 11, 24, 9));
+  });
+
+  test('listTickets reads priority, team and created_at', () async {
+    final api = clientFor(
+      (request) async => http.Response(
+        jsonEncode([
+          {
+            'id': 1,
+            'reference': 'TKT-0001',
+            'subject': 'Printer jams',
+            'status': 'triaged',
+            'priority': 'high',
+            'team': 'Field support',
+            'created_at': '2026-11-24T09:00:00Z',
+          },
+        ]),
+        200,
+      ),
+    );
+
+    final summary = (await api.listTickets()).single;
+
+    expect(summary.priority, 'high');
+    expect(summary.team, 'Field support');
+    expect(summary.createdAt, DateTime.utc(2026, 11, 24, 9));
+  });
+
+  test('getTicket reads the assignee name and resolution note', () async {
+    Map<String, Object?> ticketJson(Map<String, Object?> extra) => {
+      'id': 1,
+      'reference': 'TKT-0001',
+      'subject': 'Printer jams',
+      'description': 'Paper jams on every page',
+      'category': 'hardware',
+      'priority': 'high',
+      'status': 'resolved',
+      'team': 'Field support',
+      'created_at': '2026-11-24T09:00:00Z',
+      'events': [
+        {'status': 'submitted', 'at': '2026-11-24T09:00:00Z'},
+        {'status': 'resolved', 'at': '2026-11-24T09:00:00Z'},
+      ],
+      ...extra,
+    };
+
+    final withDetails = clientFor(
+      (request) async => http.Response(
+        jsonEncode({
+          ...ticketJson({
+            'assignee_name': 'Demo staff',
+            'resolution_note': 'Replaced the fuser.',
+          }),
+        }),
+        200,
+      ),
+    );
+    final assigned = await withDetails.getTicket(1);
+    expect(assigned.assigneeName, 'Demo staff');
+    expect(assigned.resolutionNote, 'Replaced the fuser.');
+
+    final withoutDetails = clientFor(
+      (request) async => http.Response(jsonEncode(ticketJson({})), 200),
+    );
+    final plain = await withoutDetails.getTicket(1);
+    expect(plain.assigneeName, isNull);
+    expect(plain.resolutionNote, isNull);
+  });
+
+  test('closeTicket posts to the close route', () async {
+    final api = clientFor((request) async {
+      expect(request.method, 'POST');
+      expect(
+        request.url.toString(),
+        'https://api.test:8100/v1/tickets/1/close',
+      );
+      expect(request.headers['authorization'], 'Bearer req-token');
+      return http.Response(
+        jsonEncode({
+          'id': 1,
+          'reference': 'TKT-0001',
+          'subject': 'Printer jams',
+          'description': 'Paper jams on every page',
+          'category': 'hardware',
+          'priority': 'high',
+          'status': 'closed',
+          'team': 'Field support',
+          'created_at': '2026-11-24T09:00:00Z',
+          'events': [
+            {'status': 'submitted', 'at': '2026-11-24T09:00:00Z'},
+            {'status': 'resolved', 'at': '2026-11-24T09:00:00Z'},
+            {'status': 'closed', 'at': '2026-11-24T09:00:00Z'},
+          ],
+        }),
+        200,
+      );
+    });
+
+    final ticket = await api.closeTicket(1);
+    expect(ticket.status, 'closed');
   });
 
   test('a problem details answer becomes an ApiException with its title and detail', () async {

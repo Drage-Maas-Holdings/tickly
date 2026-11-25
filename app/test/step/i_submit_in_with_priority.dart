@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'i_pick.dart';
+
 /// Usage: I submit {'Printer jams'} in {'Hardware'} with priority {'High'}
 Future<void> iSubmitInWithPriority(
   WidgetTester tester,
@@ -17,7 +19,8 @@ Future<void> iSubmitInWithPriority(
   await tapSend(tester);
 }
 
-/// Opens the form if it is not open and fills in its fields.
+/// Opens the form if it is not open, fills in its fields and steps through the
+/// wizard to the review.
 Future<void> fillTicketForm(
   WidgetTester tester, {
   required String subject,
@@ -33,20 +36,18 @@ Future<void> fillTicketForm(
     find.byKey(const Key('description-field')),
     'Paper jams on every page',
   );
-  await _select(tester, const Key('category-field'), category);
-  await _select(tester, const Key('priority-field'), priority);
+  await _next(tester);
+  await iPick(tester, category);
+  await iPick(tester, priority);
+  await _next(tester);
 }
 
-Future<void> _select(WidgetTester tester, Key key, String label) async {
-  await tester.tap(
-    find.descendant(of: find.byKey(key), matching: find.byType(TextField)),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
+Future<void> _next(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('next-button')));
   await tester.pumpAndSettle();
 }
 
-/// Scolls the form to its Send button and taps it.
+/// Scrolls the form to its Send button and taps it.
 Future<void> tapSend(WidgetTester tester) async {
   final send = find.byKey(const Key('send-button'));
   await tester.ensureVisible(send);

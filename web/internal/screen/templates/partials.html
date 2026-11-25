@@ -1,0 +1,213 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous"></script>
+<script>
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  var target = event.target;
+  if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+  var field = document.querySelector('input[name="ref"]');
+  if (!field) return;
+  event.preventDefault();
+  field.focus();
+});
+
+// The 10-second poll redraws the whole view. Keep each column's scroll and the focused link,
+// and skip the poll while a filter control has focus, so a pick in progress is not lost.
+(function () {
+  var saved = null;
+
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var elt = event.detail.elt;
+    if (!elt || elt.id !== "view") return;
+    var active = document.activeElement;
+    if (active && active.closest && active.closest(".filters")) event.preventDefault();
+  });
+
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    if (!event.detail.target || event.detail.target.id !== "view") return;
+    var columns = {};
+    document.querySelectorAll("#view .column").forEach(function (column) {
+      columns[column.id] = column.scrollTop;
+    });
+    var active = document.activeElement;
+    saved = { columns: columns, focus: active && active.id ? active.id : "" };
+  });
+
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (!saved || !event.detail.target || event.detail.target.id !== "view") return;
+    var restore = saved;
+    saved = null;
+    Object.keys(restore.columns).forEach(function (id) {
+      var column = document.getElementById(id);
+      if (column) column.scrollTop = restore.columns[id];
+    });
+    if (restore.focus) {
+      var link = document.getElementById(restore.focus);
+      if (link) link.focus({ preventScroll: true });
+    }
+  });
+})();
+</script>
+{{end}}
+
+{{define "header"}}
+<header class="bar">
+  <div class="bar-inner">
+  <a class="brand" href="/">Tickly</a>
+  <form class="search" method="get" action="/search" role="search">
+    <div class="search-field">
+      <svg class="search-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>
+      <input type="search" name="ref" placeholder="Find ticket, e.g. TKT-0001" aria-label="Find a ticket">
+    </div>
+    <button type="submit" class="visually-hidden" aria-label="Search tickets"></button>
+    {{with .}}<p class="message" role="status">{{.}}</p>{{end}}
+  </form>
+  </div>
+</header>
+{{end}}
+
+{{define "badge"}}<span id="badge">{{if .New}}<a href="{{.URL}}">{{.New}} new</a>{{end}}</span>{{end}}
+
+{{define "banner"}}<div id="banner"{{if .OOB}} hx-swap-oob="true"{{end}}>{{if .Text}}<p class="banner" role="alert">{{.Text}}</p>{{end}}</div>{{end}}
+
+{{define "view"}}
+  <div id="view" hx-get="{{.PollURL}}" hx-trigger="every 10s" hx-target="#view" hx-select="#view" hx-swap="outerHTML">
+    <div class="toolbar">
+      <h1>Tickets</h1>
+      <span class="count">{{.Count}} {{if eq .Count 1}}ticket{{else}}tickets{{end}}</span>
+      {{template "badge" .Badge}}
+      <nav class="segmented" aria-label="Views">
+        <a href="{{.ListURL}}" hx-get="{{.ListURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if not .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>List</a>
+        <a href="{{.BoardURL}}" hx-get="{{.BoardURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading"{{if .Board}} aria-current="page"{{end}}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="6.25" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect><rect x="11" y="3" width="3.5" height="10" rx="1" fill="currentColor"></rect></svg>Board</a>
+      </nav>
+    </div>
+    <form class="filters" method="get" action="/"
+          hx-get="/" hx-trigger="change" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">
+      {{if .Board}}<input type="hidden" name="view" value="board">{{end}}
+      {{if .Since}}<input type="hidden" name="since" value="{{.Since}}">{{end}}
+      <select name="team" aria-label="Team">
+        <option value="">Team: All teams</option>
+        {{range .Teams}}<option value="{{.}}"{{if eq . $.Filter.Team}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <select name="status" aria-label="Status"{{if .Board}} class="filter-hidden"{{end}}>
+        <option value="">Status: Any status</option>
+        {{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Filter.Status}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <select name="priority" aria-label="Priority">
+        <option value="">Priority: Any priority</option>
+        {{range .Priorities}}<option value="{{.Key}}"{{if eq .Key $.Filter.Priority}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <input type="hidden" name="mine" value="{{if .Filter.Mine}}1{{end}}">
+      <button type="button" class="mine-toggle" aria-pressed="{{if .Filter.Mine}}true{{else}}false{{end}}"
+              hx-on:click="this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); this.form.elements.mine.value = this.getAttribute('aria-pressed') === 'true' ? '1' : ''; htmx.trigger(this.form, 'change')">My tickets</button>
+      {{if .Filter.IsSet}}<a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>{{end}}
+    </form>
+    <div id="loading" class="loading-bar" aria-hidden="true"></div>
+    {{if not .Down}}{{if .Board}}{{template "board" .}}{{else}}{{template "rows" .}}{{end}}{{end}}
+  </div>
+{{end}}
+
+{{define "rowsResponse"}}{{template "view" .}}{{template "banner" .Banner}}{{end}}
+
+{{define "pollFailed"}}{{template "banner" .Banner}}{{end}}
+
+{{define "rows"}}
+<div class="table-card">
+  <table class="tickets">
+    <thead>
+      <tr><th class="reference">Reference</th><th class="subject">Subject</th><th class="status">Status</th><th class="priority-cell">Priority</th><th class="team">Team</th><th class="assignee">Assignee</th><th class="submitted">Submitted</th></tr>
+    </thead>
+    <tbody>
+      {{range .Tickets}}
+      <tr>
+        <td class="reference">{{.Reference}}</td>
+        <td class="subject" title="{{.Subject}}"><a id="ticket-{{.ID}}" href="/tickets/{{.ID}}">{{.Subject}}</a></td>
+        <td class="status">{{statusPill .Status}}</td>
+        <td class="priority-cell">{{priorityLabel .Priority}}</td>
+        <td class="team">{{.Team}}</td>
+        <td class="assignee">{{if .AssigneeName}}<span class="avatar" aria-hidden="true">{{initials .AssigneeName}}</span>{{.AssigneeName}}{{else}}<span class="unassigned">Unassigned</span>{{end}}</td>
+        <td class="submitted"><span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></td>
+      </tr>
+      {{else}}
+      <tr><td class="empty" colspan="7">{{if .Filter.IsSet}}{{template "emptyFiltered" .}}{{else}}{{template "emptyNone" .}}{{end}}</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+
+{{define "emptyNone"}}
+<div class="empty-state">
+  <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+  <p>No tickets yet</p>
+</div>
+{{end}}
+
+{{define "emptyFiltered"}}
+<div class="empty-state">
+  <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+  <p>No tickets match these filters</p>
+  <a class="clear-filters" href="{{.ClearURL}}" hx-get="{{.ClearURL}}" hx-target="#view" hx-select="#view" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#loading">Clear filters</a>
+</div>
+{{end}}
+
+{{define "board"}}
+<div class="board">
+  {{range .Columns}}
+  <section class="column" id="column-{{.Status}}" data-column="{{.Status}}">
+    <header class="column-head">
+      <span class="dot status-dot-{{.Status}}" aria-hidden="true"></span>
+      <h2>{{.Name}}</h2>
+      <span class="column-count">{{len .Tickets}}</span>
+    </header>
+    {{range .Tickets}}
+    <a class="card" id="ticket-{{.ID}}" href="/tickets/{{.ID}}">
+      <span class="card-top"><span class="reference">{{.Reference}}</span>{{priorityLabel .Priority}}</span>
+      <span class="card-subject">{{.Subject}}</span>
+      <span class="card-bottom"><span class="team">{{.Team}}</span><span class="assignee">{{if .AssigneeName}}<span class="avatar" aria-hidden="true">{{initials .AssigneeName}}</span>{{.AssigneeName}}{{end}}<span title="{{.CreatedAt.Format "2 Jan 2006 15:04"}}">{{ago $.Now .CreatedAt}}</span></span></span>
+    </a>
+    {{else}}
+    <p class="column-empty">No tickets</p>
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{define "ticket"}}
+<section id="ticket">
+  {{if .Reason}}<p class="reason" role="alert">{{.Reason}}</p>{{end}}
+  <dl class="facts">
+    <dt>Status</dt><dd class="status">{{statusPill .Ticket.Status}}</dd>
+    <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
+    <dt>Priority</dt><dd>{{priorityLabel .Ticket.Priority}}</dd>
+    <dt>Assignee</dt><dd>{{if .Ticket.AssigneeName}}{{.Ticket.AssigneeName}}{{else}}Unassigned{{end}}</dd>
+    <dt>Submitted</dt><dd>{{.Ticket.CreatedAt.Format "2 Jan 2006 15:04"}}</dd>
+  </dl>
+  {{with .Move}}
+  <form class="move" method="post" action="/tickets/{{$.Ticket.ID}}/moves"
+        hx-post="/tickets/{{$.Ticket.ID}}/moves" hx-target="#ticket" hx-swap="outerHTML">
+    <input type="hidden" name="to" value="{{.To}}">
+    {{if .Note}}<label>Resolution note
+      <textarea name="note"></textarea>
+    </label>{{end}}
+    <button type="submit">{{.Label}}</button>
+  </form>
+  {{end}}
+  <h2>Description</h2>
+  <p class="description">{{.Ticket.Description}}</p>
+  {{if .Ticket.ResolutionNote}}
+  <h2>Resolution</h2>
+  <p class="resolution">{{.Ticket.ResolutionNote}}</p>
+  {{end}}
+  <h2>Timeline</h2>
+  <ol id="timeline" class="timeline">
+    {{range .Ticket.Events}}
+    <li><span class="when">{{.At.Format "2 Jan 2006 15:04"}}</span> {{statusPill .Status}}</li>
+    {{end}}
+  </ol>
+</section>
+{{end}}

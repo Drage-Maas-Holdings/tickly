@@ -5,3 +5,7 @@ backend/server
 *.db
 *.db-shm
 *.db-wal
+# Playwright's uv environment and pytest's cache.
+web/e2e/.venv
+__pycache__/
+.pytest_cache/

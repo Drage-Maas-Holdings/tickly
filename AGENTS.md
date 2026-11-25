@@ -30,10 +30,10 @@ Tests, lint, generated files and image builds run through the heavy test queue, 
 test-queue submit heavy 'make lint && make test'
 test-queue submit heavy 'make vuln'                     # known vulnerabilities in the Go code
 test-queue submit heavy "make features OUT=$PWD"        # after a .feature change
-test-queue submit heavy 'make image'                    # build the API image and push it to localhost:5000
+test-queue submit heavy 'make image'                    # build both images and push them to localhost:5000
 make deploy                                             # apply deploy/k8s/dev to runner's k3s and roll out
-make dev                                                # serve the API at https://runner.tail9f6fa3.ts.net:8114 until Ctrl-C
+make dev                                                # serve the API on 8114 and the screen on 8116 until Ctrl-C
 make check-stack                                        # reads files only
 ```
 
-`make run` (the app on the phone, with hot reload) and `make apk` need the user's phone connected over wireless debugging. Ask the user to run `make run`, because it waits for keys. The dev server's port is 8114, from `dev-port`.
+`make run` (the app on the phone, with hot reload) and `make apk` need the user's phone connected over wireless debugging. Ask the user to run `make run`, because it waits for keys. The dev server's ports are 8114 and 8116, from `dev-port`.

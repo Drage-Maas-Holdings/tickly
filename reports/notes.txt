@@ -1,13 +1,27 @@
 DEFERRED
-- 24 November 2026 | #1 | Show the assignee and the resolution note in the app. | The ticket JSON leaves both out; the app shows status, team and timeline.
 OUT OF SCOPE
-- 24 November 2026 | #1 | A staff interface. | Staff actions are API endpoints in this release.
 - 24 November 2026 | #1 | Sign-in, and account creation by admins. | Planned next round, replaces the fixed tokens.
 - 24 November 2026 | #1 | Comments on tickets, attachments, notifications with retries, SLA deadlines and escalation, and the reporting API. | Planned for later rounds.
 - 24 November 2026 | #1 | The states Waiting for requester, Escalated and Reopened, and any move backwards. | Each needs a later feature: comments, SLA, requester actions.
-- 24 November 2026 | #1 | A requester closing or reopening their own ticket. | Waits for requester actions.
+- 24 November 2026 | #1 | A requester reopening their own ticket. | Waits for requester actions. #6 brings in closing a resolved ticket.
 - 24 November 2026 | #1 | Rate limiting. | The API is reachable only over the tailnet in this release.
 - 24 November 2026 | #1 | The presentation video, and hosting beyond runner's dev setup. | The video comes after more progress.
 - 24 November 2026 | #1 | Microservices, real-time chat, intake from Slack, email or Teams, advanced analytics and multi-tenant billing. | Out of scope in the brief.
+- 24 November 2026 | #6 | A staff picker for assigning tickets to someone else. | Waits for sign-in.
+- 24 November 2026 | #6 | Dragging cards between board columns. | Its own issue if staff ask for it.
+- 24 November 2026 | #6 | A Closed column on the board. | The list with the status filter Closed covers it.
+- 24 November 2026 | #6 | Exposing the staff web screen beyond the tailnet, or a shared password for it. | Sign-in comes first.
+- 24 November 2026 | #6 | Browser notification pop-ups and server-sent events for new tickets. | The screen polls every 10 seconds.
+- 24 November 2026 | #6 | A wizard that picks the category or priority from questions, per-category follow-up fields, and a default priority. | A default would make the priority data mean less.
+- 24 November 2026 | #6 | Docker Compose. | Development runs in runner's k3s.
+- 25 November 2026 | #15 | A light theme for the staff web screen. | The spec's palette is dark only.
+- 25 November 2026 | #15 | A Submitted column on the board. | Every ticket is triaged on arrival.
+- 25 November 2026 | #15 | Showing when a ticket last changed in the staff list or on board cards. | List responses carry no events; it needs backend work.
+- 25 November 2026 | #15 | Sortable columns in the staff list. | The API has no ordering parameter.
+- 25 November 2026 | #15 | Dragging cards between board columns. | Moves go one step forward only, and #6 already left it out.
+- 25 November 2026 | #15 | A default priority on step 2. | #6 decided against it; a default makes the priority data mean less.
 DECISIONS
+- 24 November 2026 | #6 | The staff web screen is a Go service with htmx, an exception to the Classic default for browser projects. | Django would bring its own database or go unused, and the API stays the only thing that touches the database.
+- 25 November 2026 | #15 | Status text must meet 4.5:1 on its tint, so Closed in dark is #8E8E96, In progress in light is #92400E and Resolved in light is #065F46. | The specified shades measured 3.30:1, 4.07:1 and 4.41:1.
+- 25 November 2026 | #15 | The app's theme sets screen buttons to a 52 dp minimum height without forcing their width. | Size.fromHeight(52) also forces infinite width and broke the new ticket button row.
 NOTES

@@ -1,0 +1,14 @@
+{{define "list"}}<!doctype html>
+<html lang="en">
+<head>
+<title>{{if .Message}}{{.Message}} · {{end}}Tickets · Tickly</title>
+{{template "head"}}
+</head>
+<body>
+{{template "header" .Message}}
+<main>
+  {{template "banner" .Banner}}
+  {{template "view" .}}
+</main>
+</body>
+</html>{{end}}
