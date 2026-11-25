@@ -322,6 +322,7 @@ table.tickets th {
 
 table.tickets tbody tr {
   position: relative;
+  height: 52px;
 }
 
 table.tickets tbody tr:hover,
@@ -435,6 +436,7 @@ table.tickets td.subject a::after {
   }
 
   table.tickets tbody tr {
+    height: auto;
     display: flex;
     flex-direction: column;
     margin-bottom: var(--space-2);
