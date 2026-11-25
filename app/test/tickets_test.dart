@@ -45,6 +45,8 @@ import './step/the_progress_step_is_current.dart';
 import './step/i_see_above.dart';
 import './step/appears_above_in_the_timeline.dart';
 import './step/i_see_in_the_timeline.dart';
+import './step/the_api_has_assigned_to_with_a_long_description.dart';
+import './step/the_app_bar_shows.dart';
 import './step/the_api_has_in.dart';
 import './step/i_tap.dart';
 import './step/the_clipboard_holds.dart';
@@ -204,6 +206,20 @@ void main() {
       await appearsAboveInTheTimeline(tester, 'Triaged', 'Submitted');
       await iSeeInTheTimeline(tester, '24 November 2026, 09:00');
     });
+    testWidgets(
+      '''The app bar names the ticket once its header scrolls off''',
+      (tester) async {
+        await theApiHasAssignedToWithALongDescription(
+          tester,
+          'Printer jams',
+          'Demo staff',
+        );
+        await theAppStarts(tester);
+        await iOpen(tester, 'Printer jams');
+        await iScrollToTheEnd(tester);
+        await theAppBarShows(tester, 'TKT-0001');
+      },
+    );
     testWidgets('''Tapping the reference copies it''', (tester) async {
       await theApiHasIn(tester, 'Printer jams', 'Triaged');
       await theAppStarts(tester);

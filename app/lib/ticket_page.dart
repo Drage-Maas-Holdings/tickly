@@ -25,6 +25,7 @@ class _TicketPageState extends State<TicketPage> {
   Ticket? _ticket;
   String? _error;
   bool _headerGone = false;
+  double? _headerHeight;
 
   @override
   void initState() {
@@ -40,13 +41,14 @@ class _TicketPageState extends State<TicketPage> {
     super.dispose();
   }
 
-  /// The bar names the ticket once its header has scrolled out of sight.
+  /// The bar names the ticket once its header has scrolled out of sight. The
+  /// list unmounts the header past its cache extent, so keep its last height.
   void _onScroll() {
     final header = _header.currentContext?.findRenderObject() as RenderBox?;
-    final gone =
-        header != null &&
-        _scroll.hasClients &&
-        _scroll.offset >= header.size.height;
+    if (header != null) _headerHeight = header.size.height;
+    final height = _headerHeight;
+    if (height == null || !_scroll.hasClients) return;
+    final gone = _scroll.offset >= height;
     if (gone != _headerGone) setState(() => _headerGone = gone);
   }
 

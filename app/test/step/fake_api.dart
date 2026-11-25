@@ -83,6 +83,7 @@ class FakeTicketsApi {
     String? at,
     String? assignee,
     String? resolutionNote,
+    String description = 'Paper jams on every page',
     String priority = 'high',
     String team = 'Field support',
   }) {
@@ -92,7 +93,7 @@ class FakeTicketsApi {
       'id': id,
       'reference': 'TKT-${id.toString().padLeft(4, '0')}',
       'subject': subject,
-      'description': 'Paper jams on every page',
+      'description': description,
       'category': 'hardware',
       'priority': priority,
       'status': status,

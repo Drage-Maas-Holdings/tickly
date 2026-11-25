@@ -109,6 +109,13 @@ Feature: Tickets
     And {'Triaged'} appears above {'Submitted'} in the timeline
     And I see {'24 November 2026, 09:00'} in the timeline
 
+  Scenario: The app bar names the ticket once its header scrolls off
+    Given the API has {'Printer jams'} assigned to {'Demo staff'} with a long description
+    When the app starts
+    And I open {'Printer jams'}
+    And I scroll to the end
+    Then the app bar shows {'TKT-0001'}
+
   Scenario: Tapping the reference copies it
     Given the API has {'Printer jams'} in {'Triaged'}
     When the app starts
