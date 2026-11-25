@@ -14,6 +14,12 @@ OUT OF SCOPE
 - 24 November 2026 | #6 | Browser notification pop-ups and server-sent events for new tickets. | The screen polls every 10 seconds.
 - 24 November 2026 | #6 | A wizard that picks the category or priority from questions, per-category follow-up fields, and a default priority. | A default would make the priority data mean less.
 - 24 November 2026 | #6 | Docker Compose. | Development runs in runner's k3s.
+- 25 November 2026 | #15 | A light theme for the staff web screen. | The spec's palette is dark only.
+- 25 November 2026 | #15 | A Submitted column on the board. | Every ticket is triaged on arrival.
+- 25 November 2026 | #15 | Showing when a ticket last changed in the staff list or on board cards. | List responses carry no events; it needs backend work.
+- 25 November 2026 | #15 | Sortable columns in the staff list. | The API has no ordering parameter.
+- 25 November 2026 | #15 | Dragging cards between board columns. | Moves go one step forward only, and #6 already left it out.
+- 25 November 2026 | #15 | A default priority on step 2. | #6 decided against it; a default makes the priority data mean less.
 DECISIONS
 - 24 November 2026 | #6 | The staff web screen is a Go service with htmx, an exception to the Classic default for browser projects. | Django would bring its own database or go unused, and the API stays the only thing that touches the database.
 NOTES

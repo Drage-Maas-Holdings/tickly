@@ -68,10 +68,17 @@ The screen has no sign-in and is reachable only over the tailnet. "Me" is the st
 
 In k3s it is the `web` Deployment and Service beside the API, calling `http://api`, and it reads `STAFF_TOKEN` from the same `api-tokens` Secret. `deploy/k8s/base/` holds both workloads as plain Kubernetes, each with its own `app.kubernetes.io/name` label and selector; `deploy/k8s/dev/` adds runner's namespace and images. `make dev` serves the screen on its own port from `dev-port` (`STAFF_DEV_PORT`, 8116) beside the API's 8114.
 
+The screen is dark only. `static/style.css` holds every colour, space and radius as custom properties on `:root`, which the list, the board and the ticket page share. `screen.New` takes a clock, which the templates use for relative times ("just now", "5 min ago", "2 h ago", "3 d ago"); the server passes `time.Now` and the tests a fixed time. The only hand-written JavaScript is a small inline script that focuses search on `/` and keeps column scroll and link focus across the poll, which it skips while a filter has focus.
+
+## App screens
+
+`lib/theme/app_theme.dart` builds the light and dark themes from the seed `#14B8A6`, and the app follows the system setting. Status and priority colours are the `TicklyColors` theme extension, with the same hues as the staff screen. Shared widgets live in `lib/widgets/`, and `lib/ticket_time.dart` holds the relative and full time formats. `App` takes a clock for relative times, `DateTime.now` by default.
+
 ## Tests
 
 - Backend: `go test -race` with `httptest` against `api.New` on the memory store, and the store contract suite in `internal/store/storetest`, which both adapters run. One test: `cd backend && go test -race -run NAME ./internal/store/` (or `./internal/api/`).
 - App: `flutter test` with `MockClient` for `ApiClient`, and the scenarios in `app/test/*.feature` as widget tests. `make test-app` sets `TZ=UTC`, so the times the scenarios check are fixed. One test: `cd app && TZ=UTC flutter test test/FILE_test.dart`.
+- App readability: `test/accessibility_test.dart` renders each screen at a 130% text scale and checks 48 dp tap targets and 12 sp text with `expectReadable`.
 - Web screen: `go test -race` on `internal/screen` with the fake `API` and on `internal/apiclient` against `httptest.Server`. One test: `cd web && go test -race -run NAME ./...`.
 - Web end to end: Gherkin scenarios in `web/e2e/features/`, run by pytest-bdd and Playwright against the real API on a temporary SQLite file and the web screen. `test-queue submit heavy 'make test-e2e'`.
 - Suites: `test-queue submit heavy 'make lint && make test'`.
