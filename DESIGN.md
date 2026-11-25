@@ -61,7 +61,7 @@ The screen has no sign-in and is reachable only over the tailnet. "Me" is the st
 | Route | Does |
 |---|---|
 | `GET /` | The list, or the board with `view=board`, with the filters in the query string |
-| `GET /rows` | The view's fragment for the 10-second poll, with the "N new" badge and the API banner out of band |
+| `GET /rows` | The view's fragment for the 10-second poll, with the "N new" badge inside the view and the API banner out of band |
 | `GET /search?ref=` | Opens the ticket page for a reference or a bare number |
 | `GET /tickets/{id}` | The ticket page, with a button for the next allowed move only |
 | `POST /tickets/{id}/moves` | Makes that move and redraws the ticket, or shows the API's reason |
