@@ -17,6 +17,7 @@
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
+  --space-12: 48px;
 
   --radius-sm: 6px;
   --radius-md: 12px;
@@ -946,6 +947,7 @@ main:has(.board) {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--space-1) var(--space-4);
+  margin: 0;
 }
 
 .facts dt {
@@ -963,18 +965,43 @@ main:has(#ticket) {
 
 .ticket-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  column-gap: var(--space-12);
+  align-items: stretch;
 }
 
+.ticket-side > h2:first-child,
 .ticket-main > h2:first-child {
   margin-top: 0;
 }
 
-@media (max-width: 899px) {
+/* A hairline in the middle of the gap that separates the details from the timeline. */
+.ticket-main {
+  position: relative;
+}
+
+.ticket-main::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--space-12) / -2);
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 768px) {
   .ticket-columns {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-8);
+  }
+
+  .ticket-main::before {
+    top: calc(var(--space-4) * -1);
+    right: 0;
+    bottom: auto;
+    left: 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
   }
 }
 
@@ -1006,14 +1033,52 @@ main:has(#ticket) {
 
 /* The ticket page's content sits in an outlined card, centred in the page. */
 .ticket-card {
-  padding: var(--space-6) var(--space-8) var(--space-8);
+  padding: var(--space-6);
   background: none;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 
 .ticket-card .back {
-  margin-top: 0;
+  margin: 0;
+}
+
+/* The back link sits at the card's top right, on the title's first line. */
+.ticket-head {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--space-4);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.ticket-head .back {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ticket-head h1 {
+  margin: 0 0 var(--space-4);
+}
+
+.ticket-head .title-icon {
+  width: 24px;
+  height: 24px;
+  margin-right: var(--space-2);
+  color: var(--muted);
+  vertical-align: -0.18em;
+}
+
+@media (max-width: 639px) {
+  .ticket-head {
+    flex-direction: column;
+    gap: var(--space-2);
+    align-items: stretch;
+  }
+
+  .ticket-head .back {
+    align-self: flex-end;
+  }
 }
 
 /* The timeline: a dot per step joined by a line. Finished steps are green and joined by a
@@ -1029,7 +1094,7 @@ grey and joined by a dashed line. */
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 0 0 var(--space-6) 32px;
+  padding: 0 0 var(--space-3) 32px;
 }
 
 .step:last-child {
@@ -1039,8 +1104,8 @@ grey and joined by a dashed line. */
 .step:not(:last-child)::before {
   content: "";
   position: absolute;
-  top: 24px;
-  bottom: 2px;
+  top: 18px;
+  bottom: calc(var(--space-1) * -1);
   left: 9px;
   border-left: 2px dashed var(--border);
 }

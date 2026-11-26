@@ -239,6 +239,7 @@ redraws it with the view. */}}
   {{if .Reason}}<p class="reason" role="alert">{{.Reason}}</p>{{end}}
   <div class="ticket-columns">
   <div class="ticket-side">
+  <h2>Details</h2>
   <dl class="facts">
     <dt>Status</dt><dd class="status">{{statusPill .Ticket.Status}}</dd>
     <dt>Team</dt><dd>{{.Ticket.Team}}</dd>
