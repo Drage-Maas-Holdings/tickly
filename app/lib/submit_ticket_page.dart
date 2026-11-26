@@ -159,10 +159,12 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
         content: const Text('What you entered will be lost.'),
         actions: [
           TextButton(
+            key: const Key('keep-editing'),
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Keep editing'),
           ),
           TextButton(
+            key: const Key('discard-ticket'),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Discard'),
           ),
@@ -197,7 +199,11 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          action: SnackBarAction(label: 'Retry', onPressed: _send),
+          action: SnackBarAction(
+            key: const Key('retry-send'),
+            label: 'Retry',
+            onPressed: _send,
+          ),
         ),
       );
     } finally {
@@ -404,6 +410,7 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
         ),
       ),
       child: InkWell(
+        key: Key('category-$category'),
         borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() {
           _category = category;
@@ -486,6 +493,7 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
                   child: Text(title, style: theme.textTheme.titleMedium),
                 ),
                 TextButton(
+                  key: Key('edit-${title.toLowerCase()}'),
                   onPressed: onEdit,
                   style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
                   child: const Text('Edit'),

@@ -9,3 +9,5 @@ backend/server
 web/e2e/.venv
 __pycache__/
 .pytest_cache/
+# UI flow documents (flow_pdf.py). Rebuild them from the app.
+reports/ui-flows/

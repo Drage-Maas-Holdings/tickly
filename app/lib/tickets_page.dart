@@ -124,7 +124,11 @@ class _TicketsPageState extends State<TicketsPage> {
             icon: Icons.error_outline,
             title: 'Could not load your tickets',
             message: error,
-            action: FilledButton(onPressed: _load, child: const Text('Retry')),
+            action: FilledButton(
+              key: const Key('retry-tickets'),
+              onPressed: _load,
+              child: const Text('Retry'),
+            ),
           ),
         ),
       ];
@@ -155,6 +159,7 @@ class _TicketsPageState extends State<TicketsPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: SegmentedButton<_Tab>(
+            key: const Key('ticket-tabs'),
             segments: [
               ButtonSegment(
                 value: _Tab.open,

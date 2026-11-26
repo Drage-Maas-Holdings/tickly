@@ -148,7 +148,11 @@ class _TicketPageState extends State<TicketPage> {
               children: [
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _load, child: const Text('Retry')),
+                FilledButton(
+                  key: const Key('retry-ticket'),
+                  onPressed: _load,
+                  child: const Text('Retry'),
+                ),
               ],
             ),
           ),

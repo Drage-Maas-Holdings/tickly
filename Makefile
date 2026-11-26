@@ -10,7 +10,7 @@ IMAGE := localhost:5000/tickly-api:dev
 IMAGE_WEB := localhost:5000/tickly-web:dev
 API_URL := https://runner.tail9f6fa3.ts.net:$(DEV_PORT)
 
-.PHONY: test test-backend test-app test-web lint vuln features image deploy dev dev-api dev-staff run apk check-stack test-e2e
+.PHONY: test test-backend test-app test-web lint vuln features image deploy dev dev-api dev-staff run run-agent apk check-stack test-e2e
 
 test: test-backend test-app test-web
 
@@ -32,7 +32,7 @@ lint:
 	@unformatted=$$(cd web && gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt (web): $$unformatted"; exit 1; fi
 	cd backend && go vet ./...
 	cd web && go vet ./...
-	cd app && flutter pub get && dart format --output=none --set-exit-if-changed lib test && flutter analyze
+	cd app && flutter pub get && dart format --output=none --set-exit-if-changed lib test test_driver && flutter analyze
 
 vuln:
 	cd backend && govulncheck ./...
@@ -79,6 +79,12 @@ dev-staff:
 # requester token comes from .env, because the API refuses requests without it.
 run:
 	@cd app && flutter run --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
+
+# The app on the phone with Flutter Driver's extension on, for an agent to drive through the Dart
+# MCP server. It needs no terminal, so an agent can start it in the background. It passes the
+# same API values as run, so the API accepts its requests.
+run-agent:
+	@cd app && flutter run -t test_driver/app.dart --dart-define=API_BASE_URL=$(API_URL) --dart-define=API_TOKEN=$(REQUESTER_TOKEN)
 
 # A debug APK pointed at the dev API, in app/build/app/outputs/flutter-apk/.
 apk:

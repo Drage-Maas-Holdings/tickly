@@ -32,6 +32,7 @@ class TicketCard extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        key: Key('ticket-${ticket.id}'),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
