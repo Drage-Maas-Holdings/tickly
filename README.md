@@ -1,70 +1,90 @@
-# Tickly
+<p align="center">
+  <img src="docs/logo.png" alt="Tickly logo" width="96" height="96">
+</p>
 
-Tickly is an API-first helpdesk ticketing system. Requesters use a Flutter mobile app to submit tickets and follow them through to resolution. A Go backend validates each ticket, routes it to a support team and records every step of its lifecycle.
+<h1 align="center">Tickly</h1>
+
+<p align="center">An API-first helpdesk ticketing system, with an Android app for people who log support requests.</p>
 
 ## What it does
 
-- Requesters submit a ticket with a subject, description, category and priority, and get a reference such as `TKT-0001`.
-- The API routes a ticket to a team by its category: Access and Other go to Service desk, Hardware goes to Field support and Software goes to Applications.
-- Requesters list their own tickets and open one to see its status, team, priority and timeline.
-- A server-side state machine validates every status change: Submitted, Triaged, Assigned, In progress, Resolved and Closed.
-- Staff move tickets through secured API endpoints. This release has no staff interface.
-- History is append-only. Each status change is stored with its time, and the app shows the timeline oldest first.
+A requester submits a ticket from the Android app and follows it until it is closed. The Go API validates each ticket, routes it to a support team and records every status change. Staff move tickets through secured API routes, and this release has no staff interface.
 
-## Scope
+- A requester submits a ticket with a subject, description, category and priority, and gets a reference such as `TKT-0001`.
+- The API routes each ticket by category: Access and Other go to Service desk, Hardware to Field support and Software to Applications.
+- A requester lists their own tickets and opens one to see its status, team, priority and timeline.
+- A new ticket is Submitted, then Triaged when the API routes it. After that it moves one step at a time through Assigned, In progress, Resolved and Closed, and Resolved needs a resolution note.
+- History is append-only, and the app shows each ticket's timeline oldest first.
+- Two secret tokens tell requesters and staff apart until sign-in exists.
 
-The first release has the requester app and the backend API, and it follows one ticket from Submitted to Closed. Requesters submit and follow their tickets. Staff actions such as assignment and resolution are secured API endpoints, exercised through tests and API tooling.
+## How it fits together
 
-Microservices, real-time chat, intake from Slack, email or Teams, advanced analytics and multi-tenant billing are out of scope for the first release.
-
-## Try it
-
-These steps take one ticket from Submitted to Closed against the dev API on runner. The app runs on an Android phone with Tailscale on.
-
-1. Copy `.env.example` to `.env`, then fill `REQUESTER_TOKEN` and `STAFF_TOKEN`, each from `openssl rand -hex 32`.
-2. Build the API image and push it to runner's registry through the test queue: `test-queue submit heavy 'make image'`.
-3. Deploy it to runner's k3s: `make deploy`.
-4. Serve the API over the tailnet until you stop it: `make dev`.
-5. Start the app on the phone: `make run`. It builds the API address from `DEV_PORT` and passes `REQUESTER_TOKEN` from `.env` to the app as `API_TOKEN`.
-6. Submit a ticket with the subject "Printer jams", a description, the category Hardware and the priority High. The app shows its reference, such as `TKT-0001`, and the list shows the new ticket as Triaged.
-7. Open the ticket. It shows its status, its team and its timeline, which starts with Submitted and Triaged.
-
-In a second terminal, load the tokens and set the dev address. Its port is the project's `DEV_PORT`, 8114.
-
-```bash
-set -a; . ./.env; set +a
-API=https://runner.tail9f6fa3.ts.net:8114
-```
-
-8. Assign the ticket to the demo staff user, then pull down on the ticket in the app. It shows Assigned and a new Assigned event.
-9. Start work on it, then pull down again. It shows In progress.
-
-```bash
-curl -sS -X POST "$API/v1/staff/tickets/1/assign" \
-  -H "Authorization: Bearer $STAFF_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"staff_id": 1}'
-curl -sS -X POST "$API/v1/staff/tickets/1/transitions" \
-  -H "Authorization: Bearer $STAFF_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"to": "in_progress"}'
-```
-
-10. Resolve the ticket with a resolution note, pull down, then close it and pull down once more. The timeline ends with Resolved and Closed.
-
-```bash
-curl -sS -X POST "$API/v1/staff/tickets/1/transitions" \
-  -H "Authorization: Bearer $STAFF_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"to": "resolved", "note": "Replaced the fuser."}'
-curl -sS -X POST "$API/v1/staff/tickets/1/transitions" \
-  -H "Authorization: Bearer $STAFF_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"to": "closed"}'
-```
-
-## Structure
-
-- `app/` is the Flutter requester app.
-- `backend/` is the Go API, a modular monolith deployed on Kubernetes.
+- `app/` is the Flutter requester app for Android. It sends the requester token with every request.
+- `backend/` is the Go API. It holds the routes, the token check and the status rules, and stores tickets in SQLite in WAL mode.
+- `deploy/k8s/` holds the Kubernetes manifests for the API.
 - `resources/` holds the original project brief.
+
+## Run it
+
+Requirements:
+
+- Go 1.27.4
+- Flutter on the stable channel, with Dart 3.14.0 or later
+- An Android phone or emulator
+- An HTTPS address in front of the API, because the app only calls `https://` URLs
+
+Make two different tokens, one for requesters and one for staff. The server refuses to start without both.
+
+```bash
+export REQUESTER_TOKEN=$(openssl rand -hex 32)
+export STAFF_TOKEN=$(openssl rand -hex 32)
+```
+
+Start the API. `DATABASE_PATH` is required, and `LISTEN` sets the address, which defaults to `:8080`. The server applies its migrations when it starts.
+
+```bash
+cd backend
+mkdir -p data
+DATABASE_PATH=data/tickly.db go run ./cmd/server
+```
+
+Run the app. `API_BASE_URL` sets the API's address and `API_TOKEN` passes the requester token.
+
+```bash
+cd app
+flutter pub get
+flutter run --dart-define=API_BASE_URL=https://<your dev host>:<port> --dart-define=API_TOKEN=$REQUESTER_TOKEN
+```
+
+Move a ticket as staff. Assign it to staff user 1, then step it forward. Pull down in the app to see each change.
+
+```bash
+API=https://<your dev host>:<port>
+curl -X POST "$API/v1/staff/tickets/1/assign" -H "Authorization: Bearer $STAFF_TOKEN" -d '{"staff_id": 1}'
+curl -X POST "$API/v1/staff/tickets/1/transitions" -H "Authorization: Bearer $STAFF_TOKEN" -d '{"to": "in_progress"}'
+curl -X POST "$API/v1/staff/tickets/1/transitions" -H "Authorization: Bearer $STAFF_TOKEN" -d '{"to": "resolved", "note": "Replaced the fuser."}'
+curl -X POST "$API/v1/staff/tickets/1/transitions" -H "Authorization: Bearer $STAFF_TOKEN" -d '{"to": "closed"}'
+```
+
+## Tests
+
+```bash
+make test           # the Go tests with the race detector, then the Flutter tests
+make test-backend   # only the Go tests
+make test-app       # only the Flutter unit, widget and Gherkin scenario tests, in UTC
+make lint           # gofmt, go vet, dart format and flutter analyze
+make vuln           # govulncheck on the Go code
+make features       # regenerate the widget tests after a .feature file changes
+```
+
+## Built with
+
+- Flutter and Dart, with `material_ui` and `http`
+- Go, using the standard library's `net/http`
+- SQLite through `modernc.org/sqlite`
+- `bdd_widget_test` for Gherkin scenarios
+- Docker and Kubernetes for the API
 
 ## Licence
 
-[MIT](LICENSE)
+MIT. See [LICENSE](LICENSE).
