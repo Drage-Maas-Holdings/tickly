@@ -1,6 +1,6 @@
 # The staff web screen's image: a static Go binary on distroless, running as a user with no shell.
 # `make image` builds it and pushes it to the registry on runner (localhost:5000).
-FROM golang:1.27.4-trixie AS build
+FROM golang:1.27.5-trixie AS build
 WORKDIR /src
 COPY go.* ./
 RUN go mod download

@@ -4,7 +4,7 @@ tickly is a Mobile stack project: an Android app in Flutter and a Go API that ru
 
 ## Versions
 
-- Go 1.27.4, in `backend/go.mod` and the Dockerfile's `golang:1.27.4-trixie`. The backend uses only the standard library.
+- Go 1.27.5, in `backend/go.mod` and the Dockerfile's `golang:1.27.5-trixie`. The backend uses only the standard library.
 - Flutter on runner's stable channel, Dart 3.14.0 and up in `app/pubspec.yaml`, with the exact packages in `app/pubspec.lock`.
 - For a package's API, read its source at the locked version in `~/.pub-cache/hosted/pub.dev/<package>-<version>/`, not memory. For Go, `go doc` reads the standard library that is installed.
 
