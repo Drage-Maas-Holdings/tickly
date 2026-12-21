@@ -32,8 +32,12 @@ var categoryTeams = map[string]string{
 // knownPriorities is the memory copy of the priorities that migration 0002 seeds.
 var knownPriorities = map[string]bool{"low": true, "medium": true, "high": true}
 
-// knownStaff is the memory copy of the staff users that migration 0002 seeds.
-var knownStaff = map[int64]bool{1: true}
+// knownStaff is the memory copy of the staff users that migration 0002 seeds, by id and
+// name.
+var knownStaff = map[int64]string{1: "Demo staff"}
+
+// teamNames is the memory copy of the teams that migration 0002 seeds.
+var teamNames = map[string]bool{"Service desk": true, "Field support": true, "Applications": true}
 
 // CreateTicket stores a new ticket.
 func (m *Memory) CreateTicket(_ context.Context, requesterID int64, in TicketInput) (Ticket, error) {
@@ -78,6 +82,45 @@ func (m *Memory) ListTickets(_ context.Context, requesterID int64) ([]Ticket, er
 			continue
 		}
 		ticket.Events = nil
+		ticket.AssigneeName = knownStaff[ticket.Assignee]
+		tickets = append(tickets, ticket)
+	}
+	return tickets, nil
+}
+
+// ListAllTickets returns every requester's tickets that match the filter, newest first.
+func (m *Memory) ListAllTickets(_ context.Context, filter TicketFilter) ([]Ticket, error) {
+	if filter.Team != "" && !teamNames[filter.Team] {
+		return nil, ErrUnknownTeam
+	}
+	if filter.Status != "" && !KnownStatus(Status(filter.Status)) {
+		return nil, ErrUnknownStatus
+	}
+	if filter.Priority != "" && !knownPriorities[filter.Priority] {
+		return nil, ErrUnknownPriority
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	tickets := []Ticket{}
+	for i := len(m.tickets) - 1; i >= 0; i-- {
+		ticket := m.tickets[i]
+		if filter.Team != "" && ticket.Team != filter.Team {
+			continue
+		}
+		if filter.Status != "" && string(ticket.Status) != filter.Status {
+			continue
+		}
+		if filter.Priority != "" && ticket.Priority != filter.Priority {
+			continue
+		}
+		if filter.AssigneeID != 0 && ticket.Assignee != filter.AssigneeID {
+			continue
+		}
+		if filter.AfterID != 0 && ticket.ID <= filter.AfterID {
+			continue
+		}
+		ticket.Events = nil
+		ticket.AssigneeName = knownStaff[ticket.Assignee]
 		tickets = append(tickets, ticket)
 	}
 	return tickets, nil
@@ -89,6 +132,21 @@ func (m *Memory) GetTicket(_ context.Context, requesterID, id int64) (Ticket, er
 	defer m.mu.Unlock()
 	for _, ticket := range m.tickets {
 		if ticket.ID == id && ticket.RequesterID == requesterID {
+			ticket.AssigneeName = knownStaff[ticket.Assignee]
+			ticket.Events = append([]Event(nil), ticket.Events...)
+			return ticket, nil
+		}
+	}
+	return Ticket{}, ErrNotFound
+}
+
+// GetAnyTicket returns any requester's ticket with its events.
+func (m *Memory) GetAnyTicket(_ context.Context, id int64) (Ticket, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, ticket := range m.tickets {
+		if ticket.ID == id {
+			ticket.AssigneeName = knownStaff[ticket.Assignee]
 			ticket.Events = append([]Event(nil), ticket.Events...)
 			return ticket, nil
 		}
@@ -101,7 +159,7 @@ func (m *Memory) Ping(_ context.Context) error { return nil }
 
 // AssignTicket moves a triaged ticket to assigned, naming the staff user.
 func (m *Memory) AssignTicket(_ context.Context, id, staffID int64) (Ticket, error) {
-	if !knownStaff[staffID] {
+	if _, ok := knownStaff[staffID]; !ok {
 		return Ticket{}, ErrUnknownStaff
 	}
 	return m.move(id, StatusAssigned, "", staffID)
@@ -136,6 +194,7 @@ func (m *Memory) move(id int64, to Status, note string, assignee int64) (Ticket,
 		}
 		ticket.Events = append(ticket.Events, Event{Status: to, At: m.now()})
 		m.tickets[i] = ticket
+		ticket.AssigneeName = knownStaff[ticket.Assignee]
 		ticket.Events = append([]Event(nil), ticket.Events...)
 		return ticket, nil
 	}

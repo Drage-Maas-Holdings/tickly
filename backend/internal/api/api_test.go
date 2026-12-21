@@ -399,6 +399,243 @@ func TestRequesterRoutesNeedAToken(t *testing.T) {
 	}
 }
 
+// staffList asks the staff list with query and returns the tickets it answers.
+func staffList(t *testing.T, h http.Handler, query string) []staffListTicket {
+	t.Helper()
+	rec := callAs(t, h, tokenS, "GET", "/v1/staff/tickets"+query, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the staff list %q: status %d, body %s", query, rec.Code, rec.Body)
+	}
+	var tickets []staffListTicket
+	if err := json.Unmarshal(rec.Body.Bytes(), &tickets); err != nil {
+		t.Fatal(err)
+	}
+	return tickets
+}
+
+type staffListTicket struct {
+	ID        int64  `json:"id"`
+	Reference string `json:"reference"`
+	Team      string `json:"team"`
+	Priority  string `json:"priority"`
+	Status    string `json:"status"`
+	Assignee  string `json:"assignee_name"`
+}
+
+// submitAs submits a ticket as token and returns its id.
+func submitAs(t *testing.T, h http.Handler, token, subject, category, priority string) int64 {
+	t.Helper()
+	rec := callAs(t, h, token, "POST", "/v1/tickets", ticketBody(subject, category, priority))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("submit %q: status %d, body %s", subject, rec.Code, rec.Body)
+	}
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	return created.ID
+}
+
+func TestStaffListFiltersAndAssigneeMe(t *testing.T) {
+	h := newServer()
+	mine := submitAs(t, h, tokenA, "Printer jams", "hardware", "high")
+	submitAs(t, h, tokenA, "Cannot sign in", "access", "high")
+	submitAs(t, h, tokenB, "Screen flickers", "software", "low")
+	if rec := callAs(t, h, tokenS, "POST", fmt.Sprintf("/v1/staff/tickets/%d/assign", mine), `{"staff_id":1}`); rec.Code != http.StatusOK {
+		t.Fatalf("assign: status %d, body %s", rec.Code, rec.Body)
+	}
+
+	got := staffList(t, h, "?assignee=me")
+	if len(got) != 1 || got[0].ID != mine || got[0].Assignee != "Demo staff" {
+		t.Fatalf("assignee=me gave %+v, want only ticket %d", got, mine)
+	}
+	got = staffList(t, h, "?team=Field%20support&priority=high")
+	if len(got) != 1 || got[0].ID != mine {
+		t.Fatalf("team and priority gave %+v, want only ticket %d", got, mine)
+	}
+}
+
+func TestStaffListRefusesRequesterAndUnknownStatus(t *testing.T) {
+	h := newServer()
+	rec := callAs(t, h, tokenA, "GET", "/v1/staff/tickets", "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("a requester got %d, want 403, body %s", rec.Code, rec.Body)
+	}
+	rec = callAs(t, h, tokenS, "GET", "/v1/staff/tickets?status=lost", "")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status lost got %d, want 422, body %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type %q", got)
+	}
+}
+
+func TestStaffGetsAnyTicket(t *testing.T) {
+	h := newServer()
+	theirs := submitAs(t, h, tokenB, "Screen flickers", "software", "low")
+	rec := callAs(t, h, tokenS, "GET", fmt.Sprintf("/v1/staff/tickets/%d", theirs), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Reference string `json:"reference"`
+		Events    []struct {
+			Status string `json:"status"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Events) != 2 || got.Events[0].Status != "submitted" || got.Events[1].Status != "triaged" {
+		t.Fatalf("events are %+v, want submitted then triaged", got.Events)
+	}
+	rec = callAs(t, h, tokenS, "GET", "/v1/staff/tickets/99", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("a missing ticket got %d, want 404, body %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type %q", got)
+	}
+}
+
+func TestAssignWithoutStaffIDAssignsTheCaller(t *testing.T) {
+	h := newServer()
+	id := submitAs(t, h, tokenA, "Printer jams", "hardware", "high")
+	rec := callAs(t, h, tokenS, "POST", fmt.Sprintf("/v1/staff/tickets/%d/assign", id), `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status       string `json:"status"`
+		AssigneeName string `json:"assignee_name"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "assigned" || got.AssigneeName != "Demo staff" {
+		t.Fatalf("got status %q and assignee %q, want assigned and Demo staff", got.Status, got.AssigneeName)
+	}
+}
+
+func TestTicketJSONHasAssigneeAndResolutionNote(t *testing.T) {
+	h := newServer()
+	id := submitAs(t, h, tokenA, "Printer jams", "hardware", "high")
+	staff := fmt.Sprintf("/v1/staff/tickets/%d", id)
+	for _, c := range []struct{ path, body string }{
+		{staff + "/assign", `{}`},
+		{staff + "/transitions", `{"to":"in_progress"}`},
+		{staff + "/transitions", `{"to":"resolved","note":"Replaced the fuser."}`},
+	} {
+		if rec := callAs(t, h, tokenS, "POST", c.path, c.body); rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, body %s", c.path, rec.Code, rec.Body)
+		}
+	}
+	rec := callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", id), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		AssigneeName   string `json:"assignee_name"`
+		ResolutionNote string `json:"resolution_note"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.AssigneeName != "Demo staff" || got.ResolutionNote != "Replaced the fuser." {
+		t.Fatalf("got assignee %q and note %q, want Demo staff and Replaced the fuser.", got.AssigneeName, got.ResolutionNote)
+	}
+
+	fresh := submitAs(t, h, tokenA, "Cannot sign in", "software", "low")
+	rec = callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", fresh), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys["assignee_name"]; ok {
+		t.Error("a new ticket has an assignee_name key")
+	}
+	if _, ok := keys["resolution_note"]; ok {
+		t.Error("a new ticket has a resolution_note key")
+	}
+}
+
+// resolveAsStaff takes a triaged ticket to resolved with a note.
+func resolveAsStaff(t *testing.T, h http.Handler, id int64) {
+	t.Helper()
+	staff := fmt.Sprintf("/v1/staff/tickets/%d", id)
+	for _, c := range []struct{ path, body string }{
+		{staff + "/assign", `{}`},
+		{staff + "/transitions", `{"to":"in_progress"}`},
+		{staff + "/transitions", `{"to":"resolved","note":"Replaced the fuser."}`},
+	} {
+		if rec := callAs(t, h, tokenS, "POST", c.path, c.body); rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, body %s", c.path, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestRequesterClosesResolvedTicket(t *testing.T) {
+	h := newServer()
+	id := submitAs(t, h, tokenA, "Printer jams", "hardware", "high")
+	resolveAsStaff(t, h, id)
+	rec := callAs(t, h, tokenA, "POST", fmt.Sprintf("/v1/tickets/%d/close", id), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status string `json:"status"`
+		Events []struct {
+			Status string `json:"status"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "closed" {
+		t.Errorf("status is %q, want closed", got.Status)
+	}
+	if len(got.Events) == 0 || got.Events[len(got.Events)-1].Status != "closed" {
+		t.Fatalf("events are %+v, want the last one closed", got.Events)
+	}
+}
+
+func TestRequesterCloseRefusals(t *testing.T) {
+	h := newServer()
+	triaged := submitAs(t, h, tokenA, "Printer jams", "hardware", "high")
+	rec := callAs(t, h, tokenA, "POST", fmt.Sprintf("/v1/tickets/%d/close", triaged), "")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("closing a triaged ticket got %d, want 409, body %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type %q", got)
+	}
+
+	resolved := submitAs(t, h, tokenA, "Cannot sign in", "software", "low")
+	resolveAsStaff(t, h, resolved)
+	rec = callAs(t, h, tokenB, "POST", fmt.Sprintf("/v1/tickets/%d/close", resolved), "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("another requester got %d, want 404, body %s", rec.Code, rec.Body)
+	}
+	rec = callAs(t, h, tokenA, "GET", fmt.Sprintf("/v1/tickets/%d", resolved), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: status %d, body %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "resolved" {
+		t.Errorf("the ticket is %q after a refused close, want resolved", got.Status)
+	}
+}
+
 func TestStaffTokenIsRefusedOnRequesterRoutes(t *testing.T) {
 	rec := callAs(t, newServer(), tokenS, "GET", "/v1/tickets", "")
 	if rec.Code != http.StatusForbidden {

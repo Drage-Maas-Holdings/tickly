@@ -2,15 +2,23 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api
+  labels:
+    app.kubernetes.io/name: api
 spec:
   # One pod, because the SQLite file has one writer. Recreate stops the old pod before the
   # new one starts, so two pods never hold the volume or the file at once.
   replicas: 1
   strategy:
     type: Recreate
+  # The selector is fixed once the Deployment exists, so the kustomization leaves
+  # app.kubernetes.io/name to this file, where it has always been.
   selector:
-    matchLabels: {}
+    matchLabels:
+      app.kubernetes.io/name: api
   template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
     spec:
       automountServiceAccountToken: false
       securityContext:

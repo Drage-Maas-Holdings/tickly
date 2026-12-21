@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -10,6 +11,10 @@ late FakeTicketsApi fakeApi;
 /// The key behind a status's display name, as the feature files write it.
 String statusKey(String name) =>
     statusNames.entries.firstWhere((entry) => entry.value == name).key;
+
+/// The key behind a priority's display name, as the feature files write it.
+String priorityKey(String name) =>
+    priorityNames.entries.firstWhere((entry) => entry.value == name).key;
 
 const _statusOrder = [
   'submitted',
@@ -29,12 +34,22 @@ const _teams = {
 
 /// An API that keeps its tickets in memory, as the backend's memory store does.
 class FakeTicketsApi {
-  FakeTicketsApi({this.unreachable = false});
+  FakeTicketsApi({
+    this.unreachable = false,
+    this.takeTickets = true,
+    bool holdSend = false,
+  }) : _hold = holdSend ? Completer<void>() : null;
 
   static const _at = '2026-11-24T09:00:00Z';
 
   /// The API answers no request at all.
   final bool unreachable;
+
+  /// The API lists tickets but every submit fails as a connection would.
+  final bool takeTickets;
+
+  /// Set while a submit waits for [release].
+  final Completer<void>? _hold;
 
   final List<Map<String, Object?>> _tickets = [];
   int? _refuseStatus;
@@ -46,6 +61,9 @@ class FakeTicketsApi {
     token: 'req-token',
     client: MockClient(_answer),
   );
+
+  /// Lets a held submit answer.
+  void release() => _hold?.complete();
 
   /// Refuses every submitted ticket with this problem details answer.
   void refuse({
@@ -59,19 +77,30 @@ class FakeTicketsApi {
   }
 
   /// Adds a ticket in this status, with the events the API's history would hold.
-  void addTicket(String subject, String status, {String? at}) {
+  void addTicket(
+    String subject,
+    String status, {
+    String? at,
+    String? assignee,
+    String? resolutionNote,
+    String description = 'Paper jams on every page',
+    String priority = 'high',
+    String team = 'Field support',
+  }) {
     final time = at ?? _at;
     final id = _tickets.length + 1;
     _tickets.add({
       'id': id,
       'reference': 'TKT-${id.toString().padLeft(4, '0')}',
       'subject': subject,
-      'description': 'Paper jams on every page',
+      'description': description,
       'category': 'hardware',
-      'priority': 'high',
+      'priority': priority,
       'status': status,
-      'team': 'Field support',
+      'team': team,
       'created_at': time,
+      'assignee_name': ?assignee,
+      'resolution_note': ?resolutionNote,
       'events': [
         for (final each in _statusesUpTo(status)) {'status': each, 'at': time},
       ],
@@ -92,6 +121,9 @@ class FakeTicketsApi {
 
   Future<http.Response> _answer(http.Request request) async {
     if (unreachable) throw http.ClientException('connection refused');
+    if (request.method == 'POST' && !takeTickets) {
+      throw http.ClientException('connection refused');
+    }
     final refusal = _refuseStatus;
     if (request.method == 'POST') {
       if (refusal != null) {
@@ -106,6 +138,10 @@ class FakeTicketsApi {
           headers: {'content-type': 'application/problem+json'},
         );
       }
+      if (request.url.pathSegments.last == 'close') {
+        return _close(request.url);
+      }
+      await _hold?.future;
       return _create(request);
     }
     final id = _idIn(request.url);
@@ -130,6 +166,9 @@ class FakeTicketsApi {
             'reference': ticket['reference'],
             'subject': ticket['subject'],
             'status': ticket['status'],
+            'priority': ticket['priority'],
+            'team': ticket['team'],
+            'created_at': ticket['created_at'],
           },
       ]),
       200,
@@ -159,9 +198,37 @@ class FakeTicketsApi {
     return http.Response(jsonEncode(ticket), 201);
   }
 
+  http.Response _close(Uri url) {
+    final id = _idIn(url);
+    for (final ticket in _tickets) {
+      if (ticket['id'] != id) continue;
+      if (ticket['status'] != 'resolved') {
+        return http.Response(
+          jsonEncode({
+            'title': 'Conflict',
+            'status': 409,
+            'detail': 'only a resolved ticket can be closed',
+          }),
+          409,
+        );
+      }
+      ticket['status'] = 'closed';
+      (ticket['events']! as List<Object?>).add({'status': 'closed', 'at': _at});
+      return http.Response(jsonEncode(ticket), 200);
+    }
+    return http.Response(
+      jsonEncode({
+        'title': 'Not Found',
+        'status': 404,
+        'detail': 'no ticket with that id',
+      }),
+      404,
+    );
+  }
+
   int? _idIn(Uri url) {
     final segments = url.pathSegments;
-    if (segments.length != 3) return null;
+    if (segments.length != 3 && segments.length != 4) return null;
     return int.tryParse(segments[2]);
   }
 }

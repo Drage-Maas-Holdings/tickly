@@ -38,6 +38,10 @@ var (
 	ErrNoteRequired = errors.New("a resolution note is required")
 	// ErrUnknownStaff is returned when a staff user is not one of the seeded list.
 	ErrUnknownStaff = errors.New("the staff user is not one of the list")
+	// ErrUnknownTeam is returned when a team is not one of the seeded list.
+	ErrUnknownTeam = errors.New("the team is not one of the list")
+	// ErrUnknownStatus is returned when a status is not one of the six.
+	ErrUnknownStatus = errors.New("the status is not one of the list")
 )
 
 // Status is where a ticket sits in its life. Only the server sets one, and CheckMove holds
@@ -92,9 +96,21 @@ type Ticket struct {
 	Status         Status
 	Team           string
 	Assignee       int64
+	AssigneeName   string
 	ResolutionNote string
 	CreatedAt      time.Time
 	Events         []Event
+}
+
+// TicketFilter narrows the staff list. An empty field or a zero id leaves that filter out,
+// and every field that is set must match. Team is the team's name, Status and Priority are
+// their keys.
+type TicketFilter struct {
+	Team       string
+	Status     string
+	Priority   string
+	AssigneeID int64
+	AfterID    int64
 }
 
 // Store is every read and write the API needs. Its methods are operations, not queries.
@@ -106,6 +122,11 @@ type Store interface {
 	ListTickets(ctx context.Context, requesterID int64) ([]Ticket, error)
 	// GetTicket returns one of the requester's tickets with its events, oldest first.
 	GetTicket(ctx context.Context, requesterID, id int64) (Ticket, error)
+	// ListAllTickets returns every requester's tickets that match the filter, newest first,
+	// without events.
+	ListAllTickets(ctx context.Context, filter TicketFilter) ([]Ticket, error)
+	// GetAnyTicket returns any requester's ticket with its events, oldest first.
+	GetAnyTicket(ctx context.Context, id int64) (Ticket, error)
 	// AssignTicket moves a triaged ticket to assigned, names the staff user and records the
 	// event, in one transaction. It returns the ticket with its events.
 	AssignTicket(ctx context.Context, id, staffID int64) (Ticket, error)

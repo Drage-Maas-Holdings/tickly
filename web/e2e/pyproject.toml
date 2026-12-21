@@ -1,0 +1,14 @@
+[project]
+name = "tickly-web-e2e"
+version = "0.1.0"
+description = "Playwright scenarios for the tickly staff web screen"
+requires-python = ">=3.12"
+dependencies = [
+    "pytest>=9.1",
+    "pytest-bdd>=8.1",
+    "pytest-playwright>=0.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+bdd_features_base_dir = "features"
